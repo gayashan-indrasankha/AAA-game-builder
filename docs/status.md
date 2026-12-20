@@ -10,6 +10,14 @@
 - Local D: checkout must be performed on the user's workstation. Do not claim it is created by the hosted session.
 - Next step: Phase 0 feasibility checklist in roadmap.md; record actual environment and verified results before progressing.
 
+## 2026-12-21 — Phase 0 onboarding and cross-host continuity
+
+- Added `scripts/phase0-doctor.ps1` for read-only Windows inventory of Git checkout, installed-tool versions on PATH, RAM/GPU, D: free space and detected Unreal Editor installations. No installations, network transfers, or source modifications are requested by the script.
+- Added `docs/agent-handoff.md` with Windows setup steps, official host documentation, safe Git synchronization and copy-paste resume prompt for Codex, Claude Code and other coding agents.
+- Official documentation checked: Codex Windows/AGENTS.md, Claude Code native setup/CLAUDE.md and Unreal installation guidance. This verifies documented entry points, not integration on the target machine.
+- Environment used to prepare documents: hosted Linux with Git/Node, no Windows PowerShell executable or target Unreal workstation access. Doctor script has not been executed on Windows. No host handshake, Unreal operations, or phase exit test run.
+- Blocker: owner or local coding agent must clone/sync `D:\AAA-game-builder`, run workstation inventory privately and confirm the proposed dependencies. Then verify host installation and perform the disposable Unreal integration spike. Phase 0 remains open.
+
 ## Status update template
 
 Date / task / relevant requirement and decision IDs / changes / actual test commands and observed outcomes / blockers / next action.
