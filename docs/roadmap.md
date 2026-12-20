@@ -4,8 +4,8 @@ The [master blueprint](AAA-AI-Game-Builder-Blueprint-v0.1.md) is the detailed sp
 
 | Phase | State | Deliverable | Exit gate |
 |---|---|---|---|
-| 0 | Local inventory, Unreal Python and native MCP fixture inspection passed; host and authenticated editor control tests pending | Feasibility, dependencies, threat model, test fixtures and verified technology choices | Real host integration and an authenticated allowlisted Unreal control path exercised on the intended machine |
-| 1 | Not started | Installable core: host wrappers, MCP, schemas, capabilities, project initialization, local state, jobs, approvals, evidence, rollback | Both hosts operate a shared fixture; correct failure, cancellation, restart, idempotency and rollback tests |
+| 0 | Passed for disposable fixture on tested Windows workstation and UE 5.9.0 | Feasibility, dependencies, threat model, test fixtures and verified technology choices | Real host integration and an authenticated allowlisted Unreal control path exercised on the intended machine |
+| 1 | Ready to begin | Installable core: host wrappers, MCP, schemas, capabilities, project initialization, local state, jobs, approvals, evidence, rollback | Both hosts operate a shared fixture; correct failure, cancellation, restart, idempotency and rollback tests |
 | 2 | Not started | Game bible, world/level graph, assets, Blender and Unreal import/assembly | Connected levels preserve scale, canonical IDs, asset provenance, stable dependencies and playable routes |
 | 3 | Not started | Character rigging, natural locomotion and transitions, gestures, facial and dialogue performance | Compatible rig performance shows verified contacts, joint behavior, continuity and independent naturalness review |
 | 4 | Not started | Contextual audio, voices, lip sync, camera, cinematics and shared timeline | Synchronized multi-character interactive scene with believable performance and clear return to player control |
@@ -17,12 +17,14 @@ The [master blueprint](AAA-AI-Game-Builder-Blueprint-v0.1.md) is the detailed sp
 
 - [x] Clone repository to the requested local Windows path using [windows-setup.md](windows-setup.md). Existing checkout and remote synchronization verified.
 - [x] Inspect local Git, Node, Python, Codex, Claude Code, Blender, Unreal installation, GPU/RAM and available disk. Workstation inventory run; existing custom Unreal 5.9.0 installation located and verified. No installations performed.
-- [ ] Verify current official host plugin/skills/MCP documentation and supported version matrix. Design one minimal host-specific package for each. Documentation reviewed and preliminary package design recorded in [Phase 0 host feasibility](phase0-host-feasibility.md). Actual plugin/bridge versions and compatibility still need tests.
+- [x] Verify current official host plugin/skills/MCP documentation and supported version matrix. Design one minimal host-specific package for each. Both documented local STDIO host mechanisms exercised on the installed versions; distributable packages follow in Phase 1.
 - [x] Establish a disposable original Unreal fixture and verify editor automation support. Headless Python commandlet performed a real read-only project and version inspection. Further MCP and level operations remain pending.
-- [ ] Test real local tool handshake, capability discovery and typed read-only project inspection in both hosts.
-- [ ] Test one allowlisted reversible editor mutation with expected revision and checkpoint; demonstrate safe failure and rollback.
-- [ ] Record dependency/license inventory and trust boundaries, threat model, architecture tradeoffs, command logs and remaining blockers. Pin verified versions.
-- [ ] Write Phase 1 task breakdown and acceptance tests; proceed only when Phase 0 gates pass or owner approves an explicit documented adjustment.
+- [x] Test real local tool handshake, capability discovery and typed read-only project inspection in both hosts.
+- [x] Test one allowlisted reversible editor mutation with expected revision and checkpoint; demonstrate safe failure and rollback.
+- [x] Record dependency/license inventory and trust boundaries, threat model, architecture tradeoffs, command logs and remaining blockers. Pin verified versions.
+- [x] Write Phase 1 task breakdown and acceptance tests; proceed only when Phase 0 gates pass or owner approves an explicit documented adjustment.
+
+See [authenticated bridge validation](phase0-bridge-validation.md) for the actual test matrix, reproduction and scope of the gate. This evidence applies only to the tested disposable original project, versions and allowlisted material action.
 
 ## Phase 1 planned repository layout
 

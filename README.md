@@ -1,6 +1,6 @@
 # AAA Game Builder
 
-**Status: planning and architecture. Not yet an implemented or tested plugin.**
+**Status: Phase 0 feasibility passed on the tested Windows workstation and Unreal 5.9.0 fixture. Phase 1 reusable core is next.**
 
 AAA Game Builder is a reusable AI game-production extension for **Codex and Claude Code**. The goal is to turn an original game idea, story, or incremental natural-language direction into a coherent, editable, playable game through a persistent production pipeline. The builder—not a particular game or demo—is the product.
 
@@ -27,6 +27,7 @@ The long-term goal is AAA-caliber game production, including consistent story an
 | [Quality and evaluation](docs/quality-and-evaluation.md) | Natural movement, cinematic/audio and full-game acceptance strategy |
 | [Windows local setup](docs/windows-setup.md) | Clone and work from the requested D: drive |
 | [Phase 0 host feasibility](docs/phase0-host-feasibility.md) | Observed versions and proposed disposable editor/host test |
+| [Authenticated bridge validation](docs/phase0-bridge-validation.md) | Verified Phase 0 host, authentication, mutation and rollback tests |
 | [Cross-agent handoff and complete setup](docs/agent-handoff.md) | Setup, diagnostic inventory, Git workflow and reusable resume prompt |
 | [Adaptive engineering agents](docs/multi-agent-architecture.md) | Development roles, native Codex configuration and validation |
 | [Routing policy](docs/model-routing-policy.md) | Task classification, escalation, model availability and fallback |
