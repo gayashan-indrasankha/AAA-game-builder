@@ -1,0 +1,49 @@
+# Implementation roadmap
+
+The [master blueprint](AAA-AI-Game-Builder-Blueprint-v0.1.md) is the detailed specification. This roadmap tracks deliverables and exit gates. No capability is marked complete merely because a design exists.
+
+| Phase | State | Deliverable | Exit gate |
+|---|---|---|---|
+| 0 | Planning docs initialized; experiments pending | Feasibility, dependencies, threat model, test fixtures and verified technology choices | Real host integration and an authenticated allowlisted Unreal control path exercised on the intended machine |
+| 1 | Not started | Installable core: host wrappers, MCP, schemas, capabilities, project initialization, local state, jobs, approvals, evidence, rollback | Both hosts operate a shared fixture; correct failure, cancellation, restart, idempotency and rollback tests |
+| 2 | Not started | Game bible, world/level graph, assets, Blender and Unreal import/assembly | Connected levels preserve scale, canonical IDs, asset provenance, stable dependencies and playable routes |
+| 3 | Not started | Character rigging, natural locomotion and transitions, gestures, facial and dialogue performance | Compatible rig performance shows verified contacts, joint behavior, continuity and independent naturalness review |
+| 4 | Not started | Contextual audio, voices, lip sync, camera, cinematics and shared timeline | Synchronized multi-character interactive scene with believable performance and clear return to player control |
+| 5 | Not started | Gameplay, quest/NPC state, multiple chapters and prompt-driven revision | Linked original scenes remain playable, consistent, editable and tested through changes |
+| 6 | Not started | Test harness, comparative benchmarks, security/licensing review and packaging/install docs | Independently verified supported capabilities, reproducible install/build and honest limitations |
+| 7 | Not started | Production scale, advanced providers/tools, more genres/engines, collaborative workflows | Robust performance and quality at specified project scales |
+
+## Phase 0 next actions (in order)
+
+- [ ] Clone repository to the requested local Windows path using [windows-setup.md](windows-setup.md).
+- [ ] Inspect local Git, Node, Python, Codex, Claude Code, Blender, Unreal installation, GPU/RAM and available disk. Do not install software or spend money without approval.
+- [ ] Verify current official host plugin/skills/MCP documentation and supported version matrix. Design one minimal host-specific package for each.
+- [ ] Establish a disposable original Unreal fixture and verify editor automation support. Do not modify an existing game project.
+- [ ] Test real local tool handshake, capability discovery and typed read-only project inspection in both hosts.
+- [ ] Test one allowlisted reversible editor mutation with expected revision and checkpoint; demonstrate safe failure and rollback.
+- [ ] Record dependency/license inventory and trust boundaries, threat model, architecture tradeoffs, command logs and remaining blockers. Pin verified versions.
+- [ ] Write Phase 1 task breakdown and acceptance tests; proceed only when Phase 0 gates pass or owner approves an explicit documented adjustment.
+
+## Phase 1 planned repository layout
+
+```text
+hosts/codex/       # packaging and skills
+hosts/claude-code/
+core/schemas/
+core/orchestrator/
+core/state/
+core/validators/
+mcp-server/
+bridges/unreal/
+bridges/blender/
+adapters/{assets,motion,voice,audio}/
+tests/{unit,contract,integration,benchmark}/
+fixtures/
+installers/
+```
+
+Do not add dummy modules merely to make this tree look complete. Create each implementation package when its contracts, actual code, tests and documentation are ready.
+
+## Progress discipline
+
+For each task record starting state, changes, relevant ADRs, commands actually run, observed results, failures, dependencies, and the next action. Commit coherent changes; keep work reversible. No fabricated evidence or optimistic completion labels. If an environment/provider is unavailable, record the blocker rather than pretending success.

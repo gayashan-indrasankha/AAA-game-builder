@@ -1,0 +1,22 @@
+# Agent/development and local secrets
+.env
+.env.*
+!.env.example
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+*.log
+*.local.json
+# Unreal-generated local state
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+.vs/
+# Build output
+dist/
+coverage/
+# Local OS/editor files
+.DS_Store
+Thumbs.db
