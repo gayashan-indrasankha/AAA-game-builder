@@ -1,0 +1,50 @@
+# AAA Game Builder
+
+**Status: planning and architecture. Not yet an implemented or tested plugin.**
+
+AAA Game Builder is a reusable AI game-production extension for **Codex and Claude Code**. The goal is to turn an original game idea, story, or incremental natural-language direction into a coherent, editable, playable game through a persistent production pipeline. The builder—not a particular game or demo—is the product.
+
+The long-term goal is AAA-caliber game production, including consistent story and world design, natural skeletal and facial animation, expressive dialogue, synchronized contextual audio, cinematic scenes, interactive gameplay, and evidence-based iterative quality improvement. AAA quality is a target to prove, not a guaranteed capability.
+
+## Project principles
+
+- Extend existing coding agents with specialized game-production knowledge, real tools, persistent state, and validation; do not build a new foundation model.
+- Use an Unreal-first production bridge with an extensible engine adapter architecture.
+- Preserve world, character, voice, and story canon across prompts and chapters.
+- Produce editable runtime game projects, not just videos or static concept art.
+- Make quality and consistency verifiable; report failures honestly and repair within approved limits.
+- Use original, owned, or properly licensed assets. Keep local work local unless external providers are explicitly approved.
+- Develop step by step against evidence gates rather than an arbitrary deadline.
+
+## Documentation
+
+| Document | Purpose |
+|---|---|
+| [Product vision and founder requirements](docs/product-vision.md) | Original idea, problem, user experience and hard requirements |
+| [Master blueprint v0.1](docs/AAA-AI-Game-Builder-Blueprint-v0.1.md) | Full existing architecture, requirements and technical contracts |
+| [Decision register](docs/decisions.md) | Agreed directions, proposed implementation choices and open decisions |
+| [Development roadmap](docs/roadmap.md) | Ordered implementation phases and immediate feasibility tasks |
+| [Quality and evaluation](docs/quality-and-evaluation.md) | Natural movement, cinematic/audio and full-game acceptance strategy |
+| [Windows local setup](docs/windows-setup.md) | Clone and work from the requested D: drive |
+| [Project status](docs/status.md) | Current progress and evidence log |
+
+Coding agents must read [AGENTS.md](AGENTS.md) and the linked documentation before implementing. Claude Code also has [CLAUDE.md](CLAUDE.md).
+
+## Local development (Windows)
+
+In PowerShell, with Git installed and D: available:
+
+```powershell
+git clone https://github.com/gayashan-indrasankha/AAA-game-builder.git "D:\AAA-game-builder"
+Set-Location "D:\AAA-game-builder"
+git remote -v
+git status
+```
+
+Use a fresh destination; do not clone over an existing project. The current hosted workspace cannot directly create a folder on the user's Windows D: drive.
+
+## Next step
+
+Complete Phase 0: verify both host integration routes and a real Unreal Editor control path on the intended development machine, then implement the shared installable core. No runtime capability has been claimed yet.
+
+Project name, public distribution terms and business model remain open. No software license has yet been selected.
