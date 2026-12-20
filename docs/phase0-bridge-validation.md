@@ -30,6 +30,8 @@ Claude Code accepts the corresponding local STDIO declaration in session `--mcp-
 
 Both host event streams were observed to contain a successful real `project_inspect` MCP call, with identical fixture revision 4, `twoSided: false`, engine `5.9.0-61469031+++UE5+Release-5.9`, and capabilities restricted to `inspect`. This verifies local host discovery and read-only tool use. Mutations and failure cases were exercised via the same MCP server with the official SDK client. Host-specific distributable packaging, approvals, and asynchronous jobs are Phase 1 work.
 
+A later cross-host write test also passed with the owner-authorized fixture write grant. The first noninteractive Codex write attempt was cancelled by the host because interactive approval was unavailable. The supported per-session `enabled_tools=["editor_set_material_two_sided"]` and per-tool `approval_mode="approve"` settings authorized exactly that reversible tool (no global permission change). The retry with the same operation ID returned the actual saved edit at revision 9, true, and its checkpoint. Claude Code's session permitted only `mcp__aaa_builder__project_rollback`; it used the checkpoint at revision 9 and returned the actual saved restoration at revision 10, false. This proves a cross-host mutation and rollback, including the host approval boundary. General production approvals remain Phase 1 work.
+
 ## Scope and trust boundaries
 
 ```mermaid
@@ -70,6 +72,7 @@ References: [MCP SDK](https://github.com/modelcontextprotocol/typescript-sdk/tre
 | FS-01 | Reject traversal, directory junction, unexpected package sidecar | Passed; package unchanged |
 | LOCK-01 | Two independent DB connections attempting to own fixture | Passed; contender returned `BUSY`, package unchanged |
 | RECOVERY-02 | Simulated failure before editor save, reconcile unchanged package, failed ID terminal, new real change and rollback | Passed; original property restored; final revision 6 |
+| HOST-03 | Owner-authorized Codex edit and Claude Code rollback through shared entry point | Passed after scoped Codex tool approval; actual edit revision 9 true, Claude rollback revision 10 false |
 
 All test scripts exited zero. Reproduction commands are above; private logs and database records remain in the local ignored fixture. The host test streams contain actual tool results, rather than relying on the model's summary. The bounded principal architecture review confirmed no remaining Phase 0 blocker for an exclusively owned disposable fixture. Findings addressed included fixture parent confinement before creation, recovery inspection digest consistency, terminal failed operation retries, forged-request and independent-connection tests. General production isolation, external edits, asynchronous cancellation and arbitrary asset recovery remain separate Phase 1 acceptance work.
 

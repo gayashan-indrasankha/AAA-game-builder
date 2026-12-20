@@ -1,41 +1,22 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { dirname, join, resolve, relative, isAbsolute } from 'node:path';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { dirname, join, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { runEditor } from '../../bridges/unreal/editor.mjs';
+import { confined } from './confined-path.mjs';
+import { UUID } from '../schemas/identity.mjs';
+
+export { confined, UUID };
 
 export const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 export const FIXTURE_ROOT = join(ROOT, '.phase0-local');
 export const PROJECT_FILE = 'AAABuilderBridgePhase0.uproject';
 export const ASSET = 'Content/AAABuilder/BridgeMaterial.uasset';
-export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const CAPABILITIES = ['inspect', 'set_two_sided', 'rollback'];
 
 export function digest(file) {
   return createHash('sha256').update(readFileSync(file)).digest('hex');
-}
-
-// Resolve each existing ancestor, rejecting symlinks/junctions and noncanonical paths.
-export function confined(root, path, requireFile = false) {
-  root = resolve(root);
-  path = resolve(path);
-  const rel = relative(root, path);
-  if (!rel || rel === '..' || rel.startsWith(`..${process.platform === 'win32' ? '\\' : '/'}`) || isAbsolute(rel)) {
-    throw new Error('Path outside authorized fixture');
-  }
-  if (realpathSync(root).toLowerCase() !== root.toLowerCase()) throw new Error('Noncanonical fixture root');
-  let current = root;
-  for (const part of rel.split(/[\\/]/)) {
-    current = join(current, part);
-    try {
-      if (lstatSync(current).isSymbolicLink() || realpathSync(current).toLowerCase() !== current.toLowerCase()) {
-        throw new Error('Links are not authorized');
-      }
-    } catch (error) { if (error.code !== 'ENOENT') throw error; }
-  }
-  if (requireFile && (!existsSync(path) || !statSync(path).isFile())) throw new Error('Required fixture file missing');
-  return path;
 }
 
 function exactKeys(object, keys) {

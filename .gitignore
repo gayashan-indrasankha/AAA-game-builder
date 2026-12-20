@@ -9,6 +9,7 @@ __pycache__/
 *.log
 *.local.json
 .phase0-local/
+.aaa-builder/
 # Unreal-generated local state
 Binaries/
 DerivedDataCache/

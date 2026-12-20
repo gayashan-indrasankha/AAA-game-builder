@@ -22,7 +22,7 @@ If `D:\AAA-game-builder` already exists and is non-empty, stop and inspect it be
 
 ## Working with coding agents
 
-Open this local checkout in Codex or run the relevant CLI from PowerShell after installing the officially supported tool. Do the same with Claude Code as needed. Read AGENTS.md / CLAUDE.md and the docs before editing. The project approaches host integration in Phase 0, so there is **no installable AAA Game Builder plugin yet**.
+Open this local checkout in Codex or run the relevant CLI from PowerShell using the verified host. Do the same with Claude Code as needed. Read AGENTS.md / CLAUDE.md and the docs before editing. The local shared server and memory CLI are available in Phase 1; follow [initial Phase 1 core](phase1-core.md). Distributable plugin packaging remains pending.
 
 Before each work session:
 

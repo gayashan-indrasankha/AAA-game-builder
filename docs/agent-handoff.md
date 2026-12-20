@@ -49,7 +49,7 @@ In the same Codex client, resume the exact thread or session where possible. Ses
 
 ## Current capability and gate
 
-The architecture and roadmap are documented. The doctor has been added; it is untested on Windows at initial commit. No plugin, MCP handshake, Unreal mutation, rollback, or AAA quality has been verified. The immediate task is workstation inventory then the Phase 0 experiment sequence in `docs/roadmap.md`. Refer to `docs/status.md` for the newest checkpoint; do not treat this introductory statement as live status.
+Phase 0 authenticated editor/host feasibility passed for the tested Windows workstation and disposable Unreal 5.9.0 fixture. Phase 1 has a shared local MCP entry point and persistent Game Bible proposal/approval workflow. See `docs/status.md`, `docs/phase0-bridge-validation.md` and `docs/phase1-core.md` for precise verified scopes and the next unmet criterion. Neither packaged runtime nor AAA quality has been established.
 
 ## Host instructions
 

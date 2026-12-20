@@ -6,7 +6,9 @@
   "engines": { "node": ">=24 <25" },
   "scripts": {
     "phase0:fixture": "node scripts/phase0-fixture.mjs",
-    "phase0:verify": "node tests/integration/phase0-bridge.mjs"
+    "phase0:verify": "node tests/integration/phase0-bridge.mjs",
+    "phase0:security": "node tests/integration/phase0-worker-auth.mjs",
+    "test:memory": "node tests/integration/game-memory.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",

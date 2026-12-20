@@ -1,6 +1,6 @@
 # AAA Game Builder
 
-**Status: Phase 0 feasibility passed on the tested Windows workstation and Unreal 5.9.0 fixture. Phase 1 reusable core is next.**
+**Status: Phase 0 feasibility passed on the tested Windows workstation and Unreal 5.9.0 fixture. Phase 1 shared core and persistent Game Bible are in development.**
 
 AAA Game Builder is a reusable AI game-production extension for **Codex and Claude Code**. The goal is to turn an original game idea, story, or incremental natural-language direction into a coherent, editable, playable game through a persistent production pipeline. The builder—not a particular game or demo—is the product.
 
@@ -28,6 +28,7 @@ The long-term goal is AAA-caliber game production, including consistent story an
 | [Windows local setup](docs/windows-setup.md) | Clone and work from the requested D: drive |
 | [Phase 0 host feasibility](docs/phase0-host-feasibility.md) | Observed versions and proposed disposable editor/host test |
 | [Authenticated bridge validation](docs/phase0-bridge-validation.md) | Verified Phase 0 host, authentication, mutation and rollback tests |
+| [Initial Phase 1 core](docs/phase1-core.md) | Shared server, project identity, persistent canon and proposal workflow |
 | [Cross-agent handoff and complete setup](docs/agent-handoff.md) | Setup, diagnostic inventory, Git workflow and reusable resume prompt |
 | [Adaptive engineering agents](docs/multi-agent-architecture.md) | Development roles, native Codex configuration and validation |
 | [Routing policy](docs/model-routing-policy.md) | Task classification, escalation, model availability and fallback |
@@ -51,6 +52,6 @@ Use a fresh destination; do not clone over an existing project. The current host
 
 ## Next step
 
-Follow the [setup and handoff guide](docs/agent-handoff.md) and review/run `scripts/phase0-doctor.ps1` on the target Windows workstation. Complete Phase 0: verify both host integration routes and a real Unreal Editor control path on the intended development machine, then implement the shared installable core. No runtime capability has been claimed yet.
+Follow the [setup and handoff guide](docs/agent-handoff.md) and the current [project status](docs/status.md). Phase 0 authenticated host/editor feasibility passed on the tested workstation. Continue Phase 1 with production plans and dependency-aware job state, using the existing shared server and persistent Game Bible. Packaged runtime and AAA quality capabilities remain future evidence gates.
 
 Project name, public distribution terms and business model remain open. No software license has yet been selected.
