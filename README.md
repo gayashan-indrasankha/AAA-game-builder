@@ -26,6 +26,7 @@ The long-term goal is AAA-caliber game production, including consistent story an
 | [Development roadmap](docs/roadmap.md) | Ordered implementation phases and immediate feasibility tasks |
 | [Quality and evaluation](docs/quality-and-evaluation.md) | Natural movement, cinematic/audio and full-game acceptance strategy |
 | [Windows local setup](docs/windows-setup.md) | Clone and work from the requested D: drive |
+| [Cross-agent handoff and complete setup](docs/agent-handoff.md) | Setup, diagnostic inventory, Git workflow and reusable resume prompt |
 | [Project status](docs/status.md) | Current progress and evidence log |
 
 Coding agents must read [AGENTS.md](AGENTS.md) and the linked documentation before implementing. Claude Code also has [CLAUDE.md](CLAUDE.md).
@@ -45,6 +46,6 @@ Use a fresh destination; do not clone over an existing project. The current host
 
 ## Next step
 
-Complete Phase 0: verify both host integration routes and a real Unreal Editor control path on the intended development machine, then implement the shared installable core. No runtime capability has been claimed yet.
+Follow the [setup and handoff guide](docs/agent-handoff.md) and review/run `scripts/phase0-doctor.ps1` on the target Windows workstation. Complete Phase 0: verify both host integration routes and a real Unreal Editor control path on the intended development machine, then implement the shared installable core. No runtime capability has been claimed yet.
 
 Project name, public distribution terms and business model remain open. No software license has yet been selected.
