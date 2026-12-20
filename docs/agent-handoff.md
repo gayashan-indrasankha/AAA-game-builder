@@ -1,0 +1,47 @@
+# Start or resume AAA Game Builder with any coding agent
+
+## Source of truth
+
+This repository is the persistent project context. No previous chat transcript or particular model is required. The objective is an installable reusable game-production builder for Codex and Claude Code, not a standalone game. Preserve the entire approved AAA ambition; enforce phase gates and evidence.
+
+## First-time Windows setup
+
+1. Install Git for Windows from https://git-scm.com/download/win and configure Git authentication using the supported credential flow. Never paste credentials into repository files.
+2. In PowerShell, confirm `D:\` exists and the intended destination does not already contain unrelated files. Clone:
+
+```powershell
+git clone https://github.com/gayashan-indrasankha/AAA-game-builder.git "D:\AAA-game-builder"
+Set-Location "D:\AAA-game-builder"
+git remote -v
+git status
+```
+
+3. Install or open the host you intend to use using the current official instructions: [Codex CLI](https://learn.chatgpt.com/docs/codex/cli), [Codex Windows](https://learn.chatgpt.com/docs/windows/windows-sandbox), [Claude Code](https://code.claude.com/docs/en/setup). Sign in in its own supported flow. Both hosts are required for the Phase 0 integration gate, but only one is needed for an individual development session.
+4. Inspect existing dependencies before installing more. Review and run the read-only inventory script in PowerShell:
+
+```powershell
+.\scripts\phase0-doctor.ps1
+```
+
+If the shell blocks scripts, follow your organization's execution policy; do not bypass managed restrictions. For a custom Unreal installation, pass `-UnrealRoot` with the engine installation root. The JSON report contains machine specifications; review/share it privately, not in the public repository. A tool missing from PATH is not proof it is uninstalled. This is only inventory, not a passing integration test.
+
+5. Assess missing tools; install only approved dependencies using official distributions: [Node.js](https://nodejs.org/en/download), [Python](https://www.python.org/downloads/windows/), [Unreal Engine](https://dev.epicgames.com/documentation/en-us/unreal-engine/install-unreal-engine), [Blender](https://www.blender.org/download/). Visual Studio/C++ workload requirements depend on the chosen Unreal version and bridge implementation. Do not pin versions or declare compatibility until tested. Do not install paid or cloud providers without consent.
+6. Open the local checkout in the selected coding agent. Alternatively, open PowerShell in the checkout and start `codex` or `claude` when that CLI is installed. Paste the resume prompt below.
+
+## Switch hosts or models
+
+Before switching, finish a coherent checkpoint or preserve unfinished work on a named branch. Review changes, run relevant tests, update `docs/status.md` with the actual outcomes, blockers, next task and reason for decisions; commit and push only reviewed, in-scope files to the agreed branch. Keep unpublished private settings and evidence out of public Git.
+
+On the next host, use the *same* checkout (or clone/check out the correct branch elsewhere). Inspect `git status --short --branch`, `git log -5 --oneline`, and remote configuration. If clean and tracking the correct upstream, sync with `git pull --ff-only`; do not reset, force push, overwrite an existing checkout, or silently switch a dirty branch. Re-read the docs and resume prompt. The Git repository, not host-specific conversation memory, carries project decisions.
+
+## Copy-paste resume prompt
+
+> You are continuing the AAA Game Builder project, not starting a new project or building one game. Inspect current branch, status and recent commits. Read AGENTS.md, CLAUDE.md, README.md, docs/product-vision.md, docs/AAA-AI-Game-Builder-Blueprint-v0.1.md, docs/decisions.md, docs/roadmap.md, docs/quality-and-evaluation.md, docs/windows-setup.md, docs/status.md and this handoff guide. Use these and actual repository code/tests as the source of truth. State the latest verified phase and the first unmet exit criterion. Continue the next unblocked task without duplicating completed work. If Phase 0 is not passed, collect workstation inventory and exercise the real host/editor integration on a disposable original fixture before advancing. Never fabricate test evidence, install software, upload private assets, or spend money without appropriate authorization. Implement and test the smallest coherent change, record decisions, observed test results, blockers, and exact next step in docs/status.md, then commit reviewed changes and sync the agreed branch. Keep the full product vision; a fixture only proves capability. Ask me only where an actual material decision or permission is required.
+
+## Current capability and gate
+
+The architecture and roadmap are documented. The doctor has been added; it is untested on Windows at initial commit. No plugin, MCP handshake, Unreal mutation, rollback, or AAA quality has been verified. The immediate task is workstation inventory then the Phase 0 experiment sequence in `docs/roadmap.md`. Refer to `docs/status.md` for the newest checkpoint; do not treat this introductory statement as live status.
+
+## Host instructions
+
+Codex discovers root AGENTS.md in project context ([official guide](https://learn.chatgpt.com/docs/agent-configuration/agents-md)); Claude Code supports project CLAUDE.md and, in supported versions, AGENTS.md ([official guide](https://code.claude.com/docs/en/memory)). Our CLAUDE.md points to the canonical AGENTS.md and docs, so instructions are not duplicated. Other coding agents may require the explicit resume prompt. This does not guarantee feature parity or model access across hosts.
