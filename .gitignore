@@ -8,6 +8,7 @@ __pycache__/
 .venv/
 *.log
 *.local.json
+.phase0-local/
 # Unreal-generated local state
 Binaries/
 DerivedDataCache/

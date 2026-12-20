@@ -22,6 +22,12 @@ Date initialized: 2026-12-20. Status vocabulary: **Agreed** = direction establis
 | ADR-016 | Proposed | Windows-first local development and desktop build target. | Founder requested D drive. Actual hardware, operating environment, GPU, installed Unreal and tool versions still require inspection. |
 | ADR-017 | Agreed | Begin with the installable core following a feasibility spike; exercise it on small fixtures. | Do not confuse benchmark output with the builder product; expand through motion, audio, world and gameplay phases. |
 | ADR-018 | Open | Final name, software license, pricing, distribution, supported genre/engine/platform expansion. | Developer should not select release terms or publish binaries without owner's decision. |
+| ADR-019 | Agreed | Use native project-scoped Codex development roles and a portable adaptive routing policy, with sequential delegation by default and at most two subagents. | Owner requested Sol and Astra tiers, standard speed and ChatGPT Plus optimization. Client entitlement and usage must be measured; preserve manual continuation when a role is unavailable. |
+| ADR-020 | Proposed | Evaluate Unreal 5.9 native MCP and Python Toolset Registry as editor adapter mechanisms behind the builder-owned authenticated control boundary. | Existing 5.9.0 installation, fixed-script Python inspection, raw native MCP handshake, and original typed read-only Python toolset call verified. Native MCP is experimental, does not authenticate clients, and advertises additional built-in tools even with aggregate toolsets disabled. Compare a fixed-script or custom editor bridge before pinning the production integration. |
+
+### ADR-019 implementation, 2026-12-21
+
+The development infrastructure uses trusted project TOML and repository instructions. Native roles hold preferred model, effort and scope, and the orchestrator decides when to use them. An external autonomous router, separate API account, background service, or usage estimator would add cost, credentials and state, so the current implementation uses the existing host. The configuration has a session concurrency cap and a depth limit; the team policy enforces sequential work and file ownership. These settings affect engineering sessions only. The builder's host/editor feasibility and runtime architecture continue to follow ADR-007 through ADR-017. Dependencies, validation evidence, availability differences, and fallback are recorded in [agent architecture](multi-agent-architecture.md) and [status](status.md).
 
 ## Change procedure
 

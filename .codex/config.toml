@@ -1,0 +1,9 @@
+# Project defaults. A trusted project and an entitled host are required.
+model = "gpt-6.2-sol"
+model_reasoning_effort = "high"
+service_tier = "default"
+
+[agents]
+# Legacy key supported by the tested CLI and documented as a compatibility alias.
+max_threads = 2
+max_depth = 1

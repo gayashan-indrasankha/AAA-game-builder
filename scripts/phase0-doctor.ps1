@@ -2,7 +2,11 @@
 # Read-only inspection; no installs, network calls, project edits, or files written.
 # Review the script and share the JSON output privately, not in the public repository.
 [CmdletBinding()]
-param([string]$ProjectRoot = 'D:\AAA-game-builder', [string[]]$UnrealRoot = @())
+param(
+    [string]$ProjectRoot = 'D:\AAA-game-builder',
+    [string[]]$UnrealRoot = @(),
+    [ValidateRange(0, 5)][int]$UnrealScanDepth = 2
+)
 $ErrorActionPreference = 'Stop'
 if ($env:OS -ne 'Windows_NT') { throw 'Run this doctor on the target Windows workstation.' }
 
@@ -32,6 +36,7 @@ try {
 } catch {}
 
 $roots = @($UnrealRoot)
+$driveRoots = @(Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Root -match '^[A-Za-z]:\\$' } | ForEach-Object { $_.Root })
 foreach ($base in @($env:ProgramFiles, [Environment]::GetEnvironmentVariable('ProgramFiles(x86)'))) {
     if ($base) {
         $epic = Join-Path $base 'Epic Games'
@@ -47,6 +52,16 @@ foreach ($registry in @('HKLM:\SOFTWARE\EpicGames\Unreal Engine','HKLM:\SOFTWARE
         }
     }
 }
+foreach ($registry in @('HKCU:\SOFTWARE\Epic Games\Unreal Engine\Builds','HKLM:\SOFTWARE\Epic Games\Unreal Engine\Builds')) {
+    if (Test-Path -LiteralPath $registry) {
+        try {
+            $key = Get-Item -LiteralPath $registry
+            foreach ($name in $key.GetValueNames()) {
+                $roots += $key.GetValue($name)
+            }
+        } catch {}
+    }
+}
 try {
     $launcherData = Join-Path $env:ProgramData 'Epic\UnrealEngineLauncher\LauncherInstalled.dat'
     if (Test-Path -LiteralPath $launcherData) {
@@ -54,8 +69,39 @@ try {
         $roots += @($installed.InstallationList | Where-Object { $_.AppName -like 'UE_*' } | ForEach-Object { $_.InstallLocation })
     }
 } catch {}
+foreach ($manifestDir in @(
+    (Join-Path $env:ProgramData 'Epic\EpicGamesLauncher\Data\Manifests'),
+    (Join-Path $env:LOCALAPPDATA 'EpicGamesLauncher\Data\Manifests')
+)) {
+    if (Test-Path -LiteralPath $manifestDir -PathType Container) {
+        foreach ($file in @(Get-ChildItem -LiteralPath $manifestDir -File -Filter '*.item' -ErrorAction SilentlyContinue)) {
+            try {
+                $item = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json
+                if ($item.AppName -like 'UE_*' -or $item.DisplayName -like 'Unreal Engine*') {
+                    $roots += $item.InstallLocation
+                }
+            } catch {}
+        }
+    }
+}
+# Launcher installs may be in custom folders on any mounted drive, even when
+# launcher manifests and registry entries are missing. Scan bounded directory
+# levels for standard engine folder names without descending through junctions.
+foreach ($drive in $driveRoots) {
+    $parents = @($drive)
+    for ($depth = 0; $depth -lt $UnrealScanDepth; $depth++) {
+        $children = @(
+            foreach ($parent in $parents) {
+                Get-ChildItem -LiteralPath $parent -Directory -Force -ErrorAction SilentlyContinue |
+                    Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) }
+            }
+        )
+        $roots += @($children | Where-Object { $_.Name -like 'UE_*' -or $_.Name -like 'UnrealEngine*' } | ForEach-Object { $_.FullName })
+        $parents = @($children | Where-Object { $_.Name -notmatch '^(Windows|System Volume Information|\$RECYCLE\.BIN|UE_.+|UnrealEngine.*)$' } | ForEach-Object { $_.FullName })
+    }
+}
 $unreal = @()
-foreach ($root in @($roots | Where-Object { $_ } | Sort-Object -Unique)) {
+foreach ($root in @($roots | Where-Object { $_ -is [string] -and $_ } | Sort-Object -Unique)) {
     try {
         $exe = Join-Path $root 'Engine\Binaries\Win64\UnrealEditor.exe'
         if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { continue }
@@ -67,7 +113,13 @@ foreach ($root in @($roots | Where-Object { $_ } | Sort-Object -Unique)) {
                 $version = '{0}.{1}.{2}' -f $v.MajorVersion,$v.MinorVersion,$v.PatchVersion
             }
         }
-        $unreal += @{ editor_binary_found = $true; version = $version; launch_tested = $false }
+        $unreal += @{
+            editor_binary_found = $true
+            editor_path = (Get-Item -LiteralPath $exe).FullName
+            file_version = (Get-Item -LiteralPath $exe).VersionInfo.FileVersion
+            version = $version
+            launch_tested = $false
+        }
     } catch {}
 }
 $checkout = [ordered]@{ requested_folder_exists = (Test-Path -LiteralPath $ProjectRoot -PathType Container); repo_root_matches = $false; expected_origin = $false; dirty = $null; commit = $null }
@@ -98,5 +150,5 @@ if ($checkout.requested_folder_exists -and $tools.git.status -eq 'version_detect
     unreal_editors_detected = $unreal
     host_mcp_tested = $false
     unreal_integration_tested = $false
-    notes = @('Missing on PATH does not prove a tool is absent.', 'For a custom Unreal location, rerun with -UnrealRoot pointing at the engine root.', 'Review this workstation report privately before sharing.')
+    notes = @('Missing on PATH does not prove a tool is absent.', "Unreal discovery checks launcher manifests, registry, standard locations and $UnrealScanDepth directory levels on mounted drive roots. Use -UnrealRoot for a deeper or custom-named installation.", 'Review this workstation report privately before sharing; it includes local executable paths.')
 } | ConvertTo-Json -Depth 6

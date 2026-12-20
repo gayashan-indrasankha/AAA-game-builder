@@ -15,3 +15,11 @@ This repository develops an original reusable AI game-production extension, not 
 ## Cross-host continuity
 
 On each new session, inspect branch, working tree, recent commits and docs/status.md. Resume the first unmet roadmap criterion rather than restarting. Before a handoff, record the actual test evidence or blockers and precise next task; preserve and sync reviewed changes through the agreed Git branch. Follow docs/agent-handoff.md. No host-specific conversation memory is required for repository-level continuity.
+
+## Adaptive engineering workflow
+
+- Read [model routing](docs/model-routing-policy.md), [agent architecture](docs/multi-agent-architecture.md), and [usage management](docs/usage-management.md) before selecting agents. These apply to development of the builder across hosts.
+- The main orchestrator owns task classification, phase gates, file assignments, integration review, and handoff. Execute straightforward tasks directly. Delegate a bounded task only when specialization, independent evidence, or context isolation justifies its usage.
+- Prefer the project Codex roles in `.codex/agents/` when the active client supports their configured model and effort. Verify availability in the active host; follow the manual fallback in the routing policy for unavailable roles.
+- Use standard speed and one subagent at a time by default. At most two simultaneous subagents, with disjoint write scopes, and no nested delegation. Close completed agents before spawning replacements. Escalate only with evidence, then return to the routine tier.
+- Checkpoint before model changes, limits, interruptions, or longer tasks. Keep usage readings and session identifiers private. No paid API, credits, upgrades or limit bypasses.

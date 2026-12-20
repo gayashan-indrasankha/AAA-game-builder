@@ -4,7 +4,7 @@ The [master blueprint](AAA-AI-Game-Builder-Blueprint-v0.1.md) is the detailed sp
 
 | Phase | State | Deliverable | Exit gate |
 |---|---|---|---|
-| 0 | Planning docs initialized; experiments pending | Feasibility, dependencies, threat model, test fixtures and verified technology choices | Real host integration and an authenticated allowlisted Unreal control path exercised on the intended machine |
+| 0 | Local inventory, Unreal Python and native MCP fixture inspection passed; host and authenticated editor control tests pending | Feasibility, dependencies, threat model, test fixtures and verified technology choices | Real host integration and an authenticated allowlisted Unreal control path exercised on the intended machine |
 | 1 | Not started | Installable core: host wrappers, MCP, schemas, capabilities, project initialization, local state, jobs, approvals, evidence, rollback | Both hosts operate a shared fixture; correct failure, cancellation, restart, idempotency and rollback tests |
 | 2 | Not started | Game bible, world/level graph, assets, Blender and Unreal import/assembly | Connected levels preserve scale, canonical IDs, asset provenance, stable dependencies and playable routes |
 | 3 | Not started | Character rigging, natural locomotion and transitions, gestures, facial and dialogue performance | Compatible rig performance shows verified contacts, joint behavior, continuity and independent naturalness review |
@@ -15,10 +15,10 @@ The [master blueprint](AAA-AI-Game-Builder-Blueprint-v0.1.md) is the detailed sp
 
 ## Phase 0 next actions (in order)
 
-- [ ] Clone repository to the requested local Windows path using [windows-setup.md](windows-setup.md).
-- [ ] Inspect local Git, Node, Python, Codex, Claude Code, Blender, Unreal installation, GPU/RAM and available disk. Do not install software or spend money without approval.
-- [ ] Verify current official host plugin/skills/MCP documentation and supported version matrix. Design one minimal host-specific package for each.
-- [ ] Establish a disposable original Unreal fixture and verify editor automation support. Do not modify an existing game project.
+- [x] Clone repository to the requested local Windows path using [windows-setup.md](windows-setup.md). Existing checkout and remote synchronization verified.
+- [x] Inspect local Git, Node, Python, Codex, Claude Code, Blender, Unreal installation, GPU/RAM and available disk. Workstation inventory run; existing custom Unreal 5.9.0 installation located and verified. No installations performed.
+- [ ] Verify current official host plugin/skills/MCP documentation and supported version matrix. Design one minimal host-specific package for each. Documentation reviewed and preliminary package design recorded in [Phase 0 host feasibility](phase0-host-feasibility.md). Actual plugin/bridge versions and compatibility still need tests.
+- [x] Establish a disposable original Unreal fixture and verify editor automation support. Headless Python commandlet performed a real read-only project and version inspection. Further MCP and level operations remain pending.
 - [ ] Test real local tool handshake, capability discovery and typed read-only project inspection in both hosts.
 - [ ] Test one allowlisted reversible editor mutation with expected revision and checkpoint; demonstrate safe failure and rollback.
 - [ ] Record dependency/license inventory and trust boundaries, threat model, architecture tradeoffs, command logs and remaining blockers. Pin verified versions.

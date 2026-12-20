@@ -26,7 +26,11 @@ The long-term goal is AAA-caliber game production, including consistent story an
 | [Development roadmap](docs/roadmap.md) | Ordered implementation phases and immediate feasibility tasks |
 | [Quality and evaluation](docs/quality-and-evaluation.md) | Natural movement, cinematic/audio and full-game acceptance strategy |
 | [Windows local setup](docs/windows-setup.md) | Clone and work from the requested D: drive |
+| [Phase 0 host feasibility](docs/phase0-host-feasibility.md) | Observed versions and proposed disposable editor/host test |
 | [Cross-agent handoff and complete setup](docs/agent-handoff.md) | Setup, diagnostic inventory, Git workflow and reusable resume prompt |
+| [Adaptive engineering agents](docs/multi-agent-architecture.md) | Development roles, native Codex configuration and validation |
+| [Routing policy](docs/model-routing-policy.md) | Task classification, escalation, model availability and fallback |
+| [Subscription usage](docs/usage-management.md) | Standard-speed, sequential work and actual usage probes |
 | [Project status](docs/status.md) | Current progress and evidence log |
 
 Coding agents must read [AGENTS.md](AGENTS.md) and the linked documentation before implementing. Claude Code also has [CLAUDE.md](CLAUDE.md).

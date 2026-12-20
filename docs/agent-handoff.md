@@ -23,7 +23,7 @@ git status
 .\scripts\phase0-doctor.ps1
 ```
 
-If the shell blocks scripts, follow your organization's execution policy; do not bypass managed restrictions. For a custom Unreal installation, pass `-UnrealRoot` with the engine installation root. The JSON report contains machine specifications; review/share it privately, not in the public repository. A tool missing from PATH is not proof it is uninstalled. This is only inventory, not a passing integration test.
+If the shell blocks scripts, follow your organization's execution policy; do not bypass managed restrictions. The doctor checks Epic launcher installation records and item manifests, Unreal registry entries, standard installation locations, and a bounded directory scan on mounted drives. The default search finds standard `UE_*` installation folders within two directory levels. For deeper or custom-named installations, pass `-UnrealRoot` with the engine installation root or increase `-UnrealScanDepth` (maximum five). The JSON report contains machine specifications and detected executable paths; review/share it privately. Inventory establishes the installed version from real files. Editor integration requires the separate disposable fixture tests.
 
 5. Assess missing tools; install only approved dependencies using official distributions: [Node.js](https://nodejs.org/en/download), [Python](https://www.python.org/downloads/windows/), [Unreal Engine](https://dev.epicgames.com/documentation/en-us/unreal-engine/install-unreal-engine), [Blender](https://www.blender.org/download/). Visual Studio/C++ workload requirements depend on the chosen Unreal version and bridge implementation. Do not pin versions or declare compatibility until tested. Do not install paid or cloud providers without consent.
 6. Open the local checkout in the selected coding agent. Alternatively, open PowerShell in the checkout and start `codex` or `claude` when that CLI is installed. Paste the resume prompt below.
@@ -33,6 +33,15 @@ If the shell blocks scripts, follow your organization's execution policy; do not
 Before switching, finish a coherent checkpoint or preserve unfinished work on a named branch. Review changes, run relevant tests, update `docs/status.md` with the actual outcomes, blockers, next task and reason for decisions; commit and push only reviewed, in-scope files to the agreed branch. Keep unpublished private settings and evidence out of public Git.
 
 On the next host, use the *same* checkout (or clone/check out the correct branch elsewhere). Inspect `git status --short --branch`, `git log -5 --oneline`, and remote configuration. If clean and tracking the correct upstream, sync with `git pull --ff-only`; do not reset, force push, overwrite an existing checkout, or silently switch a dirty branch. Re-read the docs and resume prompt. The Git repository, not host-specific conversation memory, carries project decisions.
+
+For development model or role changes, apply [model routing](model-routing-policy.md) and record the following continuation state before switching:
+
+- Branch, checkpoint commit (or an exact description of preserved uncommitted paths), and current phase criterion.
+- Assigned scope, acceptance tests, completed actions, test results and remaining defect or blocker.
+- Why the current tier was insufficient, selected next role/model/effort, and the one next action.
+- Outstanding owner approvals and dependency or file ownership constraints.
+
+In the same Codex client, resume the exact thread or session where possible. Session IDs and usage data remain local. If moving hosts, open the recorded checkout and use the resume prompt with the checkpoint information. Do not assume another host can read a Codex session. Close or stop prior writers before the new session starts modifying the same files.
 
 ## Copy-paste resume prompt
 
@@ -45,3 +54,5 @@ The architecture and roadmap are documented. The doctor has been added; it is un
 ## Host instructions
 
 Codex discovers root AGENTS.md in project context ([official guide](https://learn.chatgpt.com/docs/agent-configuration/agents-md)); Claude Code supports project CLAUDE.md and, in supported versions, AGENTS.md ([official guide](https://code.claude.com/docs/en/memory)). Our CLAUDE.md points to the canonical AGENTS.md and docs, so instructions are not duplicated. Other coding agents may require the explicit resume prompt. This does not guarantee feature parity or model access across hosts.
+
+For Codex, `.codex/config.toml` and `.codex/agents/*.toml` provide native project defaults and role definitions in trusted projects. See [agent architecture](multi-agent-architecture.md) for client-specific evidence and [usage management](usage-management.md) for preflight checks. Claude Code follows the same routing responsibilities via AGENTS.md, with its own verified models and supported mechanisms.
