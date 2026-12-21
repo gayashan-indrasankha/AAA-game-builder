@@ -11,7 +11,7 @@ import { inventory, equalInventory, changedResources, copySnapshot, publishResou
 
 const reject = (code, message) => { throw new BridgeError(code, message); };
 const permissionsSchema = z.strictObject({ read: z.boolean(), write: z.boolean(), execute: z.boolean(), rollback: z.boolean() });
-const grantSchema = z.strictObject({ schemaVersion: z.literal(1), projectId: unrealId, workspace: z.string(),
+const grantSchema = z.strictObject({ schemaVersion: z.union([z.literal(1), z.literal(2)]), projectId: unrealId, workspace: z.string(),
   descriptor: z.string().regex(/^[A-Za-z0-9_ -]+\.uproject$/), descriptorHash: z.string().regex(/^[0-9a-f]{64}$/),
   unrealRoot: z.string(), generation: z.number().int().nonnegative(), permissions: permissionsSchema });
 const marshal = value => JSON.stringify(value);
@@ -81,7 +81,7 @@ function loadGrant(grantFile) {
 export function registerUnrealProject(projectFile, unrealRoot, approvedPermissions) {
   projectFile = canonical(projectFile);
   const workspace = dirname(projectFile), descriptor = basename(projectFile);
-  const grant = grantSchema.parse({ schemaVersion: 1, projectId: randomUUID(), workspace, descriptor,
+  const grant = grantSchema.parse({ schemaVersion: 2, projectId: randomUUID(), workspace, descriptor,
     descriptorHash: fileDigest(projectFile), unrealRoot: canonical(unrealRoot), generation: 0,
     permissions: approvedPermissions });
   validateProject(workspace, descriptor);
@@ -108,15 +108,49 @@ export function registerUnrealProject(projectFile, unrealRoot, approvedPermissio
 }
 
 export function updateUnrealPermissions(grantFile, next) {
-  const project = loadGrant(grantFile);
-  const permissions = permissionsSchema.parse(next);
-  const grant = grantSchema.parse({ schemaVersion: 1, projectId: project.id, workspace: project.workspace,
-    descriptor: project.descriptor, descriptorHash: project.descriptorHash, unrealRoot: project.unrealRoot,
-    generation: project.generation + 1, permissions });
-  const temp = confined(project.workspace, join(project.privateDirectory, 'grant-' + randomUUID() + '.tmp'));
-  writeFileSync(temp, marshal(grant), { flag: 'wx' });
-  renameSync(temp, project.grantFile);
-  return { projectId: project.id, generation: grant.generation, permissions };
+  const original = loadGrant(grantFile);
+  return withGrantLock(original, () => {
+    const project = loadGrant(grantFile);
+    const permissions = permissionsSchema.parse(next);
+    const grant = grantSchema.parse({ schemaVersion: project.schemaVersion, projectId: project.id, workspace: project.workspace,
+      descriptor: project.descriptor, descriptorHash: project.descriptorHash, unrealRoot: project.unrealRoot,
+      generation: project.generation + 1, permissions });
+    const temp = confined(project.workspace, join(project.privateDirectory, 'grant-' + randomUUID() + '.tmp'));
+    writeFileSync(temp, marshal(grant), { flag: 'wx' });
+    renameSync(temp, project.grantFile);
+    return { projectId: project.id, generation: grant.generation, permissions };
+  });
+}
+
+// Owner-only protocol upgrade. Version 0.1.2 rejects this grant format, so an
+// older CLI cannot bypass the new short grant/publication lock.
+export function enableUnrealProduction(grantFile) {
+  const bridge = new UnrealProject(grantFile);
+  try {
+    return bridge.lockedSync(() => bridge.grantFence(() => {
+      const project = loadGrant(grantFile);
+      assertEditorIdle();
+      bridge.ready();
+      if (project.schemaVersion === 2) return { projectId: project.id, schemaVersion: 2, generation: project.generation };
+      const grant = grantSchema.parse({ schemaVersion: 2, projectId: project.id, workspace: project.workspace,
+        descriptor: project.descriptor, descriptorHash: project.descriptorHash, unrealRoot: project.unrealRoot,
+        generation: project.generation + 1, permissions: project.permissions });
+      const temp = confined(project.workspace, join(project.privateDirectory, 'grant-' + randomUUID() + '.tmp'));
+      writeFileSync(temp, marshal(grant), { flag: 'wx' });
+      renameSync(temp, project.grantFile);
+      return { projectId: project.id, schemaVersion: 2, generation: grant.generation };
+    }));
+  } finally { bridge.close(); }
+}
+
+// The short grant lock permits owner revocation during staging but serializes
+// supported grant changes with live publication and production acceptance.
+function withGrantLock(project, callback) {
+  const lock = new DatabaseSync(confined(project.workspace, join(project.privateDirectory, 'grant-lock.sqlite')));
+  try {
+    lock.exec('PRAGMA busy_timeout=1000; BEGIN IMMEDIATE');
+    try { return callback(); } finally { lock.exec('ROLLBACK'); }
+  } finally { lock.close(); }
 }
 
 function sameTransform(a, b) {
@@ -189,7 +223,8 @@ export class UnrealProject {
   pending() { return this.db.prepare("SELECT * FROM operations WHERE status IN ('staging','publishing')").get(); }
   authorize(projectId, ...required) {
     const live = loadGrant(this.project.grantFile);
-    if (projectId !== this.project.id || live.id !== this.project.id || live.generation !== this.project.generation
+    if (projectId !== this.project.id || live.id !== this.project.id || live.schemaVersion !== this.project.schemaVersion
+        || live.generation !== this.project.generation
         || marshal(live.permissions) !== marshal(this.project.permissions)
         || required.some(key => !live.permissions[key] || (this.readOnly && ['write', 'rollback'].includes(key)))) {
       reject('UNAUTHORIZED', 'Local Unreal grant does not authorize this action');
@@ -200,6 +235,20 @@ export class UnrealProject {
     try { this.lock.exec('BEGIN IMMEDIATE'); } catch { reject('BUSY', 'Another process owns the project'); }
     this.busy = true;
     try { return await callback(); } finally { this.busy = false; this.lock.exec('ROLLBACK'); }
+  }
+  lockedSync(callback) {
+    if (this.busy) reject('BUSY', 'Project operation is active');
+    try { this.lock.exec('BEGIN IMMEDIATE'); } catch { reject('BUSY', 'Another process owns the project'); }
+    this.busy = true;
+    try { return callback(); } finally { this.busy = false; this.lock.exec('ROLLBACK'); }
+  }
+  grantFence(callback) { return withGrantLock(this.project, callback); }
+  // Internal coordination snapshot; no filesystem path or callbacks exposed by MCP.
+  verifiedState() {
+    this.authorize(this.project.id, 'read');
+    assertEditorIdle();
+    const state = this.ready();
+    return { revision: state.revision, inventory: parse(state.inventory) };
   }
   observe() { return inventory(this.project.workspace, this.project.descriptor); }
   ready() {
@@ -242,21 +291,29 @@ export class UnrealProject {
           .run(pid, Date.now() + this.timeoutMs + 60_000, request.operation_id, this.ownerId);
       } : undefined });
   }
-  async inspect(projectId, levelIds = []) {
+  async inspect(projectId, levelIds = [], { signal, accept, expectedRevision, beforeStart, operationId } = {}) {
     this.authorize(projectId, 'read', 'execute');
     return this.locked(async () => {
+      beforeStart?.();
       const state = this.ready();
+      if (expectedRevision !== undefined && state.revision !== expectedRevision) reject('STALE_REVISION', 'Project revision changed');
       const prior = parse(state.levels);
       if (levelIds.some(id => !prior[id])) reject('UNKNOWN_RESOURCE', 'Level is not builder managed');
-      const id = randomUUID(), directory = this.directory(id);
+      const id = operationId ?? randomUUID(), directory = this.directory(id);
       mkdirSync(directory);
       const stage = await this.stage(state, directory);
-      const report = await this.invoke(stage, directory, 'inspect', { operation_id: id, action: 'inspect', changes: [], level_ids: levelIds });
+      const report = await this.invoke(stage, directory, 'inspect', { operation_id: id, action: 'inspect', changes: [], level_ids: levelIds }, signal);
       if (!equalInventory(inventory(stage, this.project.descriptor), parse(state.inventory))
           || !equalInventory(this.observe(), parse(state.inventory))) reject('EXTERNAL_CHANGE', 'Inventory changed during inspection');
       this.authorize(projectId, 'read', 'execute');
       validateReports(prior, report.levels, levelIds);
-      return { ...this.describe(projectId), assets: report.assets, levels: report.levels };
+      const result = { ...this.describe(projectId), assets: report.assets, levels: report.levels };
+      if (accept) return this.grantFence(() => {
+        signal?.throwIfAborted();
+        this.authorize(projectId, 'read', 'execute');
+        return accept(result, parse(state.inventory));
+      });
+      return result;
     });
   }
   cancel(projectId, operationId) {
@@ -268,11 +325,13 @@ export class UnrealProject {
     controller.abort();
     return { operationId, cancellationRequested: true };
   }
-  async apply(raw) {
+  async apply(raw, { signal, binding, coordinate, beforeStart } = {}) {
     const request = applyRequest.parse(raw);
+    const recorded = binding ? { ...request, productionBinding: binding } : request;
     this.authorize(request.projectId, 'read', 'write', 'execute');
     return this.locked(async () => {
-      const replay = this.replay(request.operationId, request);
+      beforeStart?.();
+      const replay = this.replay(request.operationId, recorded);
       if (replay) return replay;
       const state = this.ready();
       if (state.revision !== request.expectedRevision) reject('STALE_REVISION', 'Project revision changed');
@@ -293,8 +352,12 @@ export class UnrealProject {
             || path.startsWith(external + '/') || path.startsWith(objects + '/');
         })) reject('UNSUPPORTED_PACKAGE', 'External actor/object packages or sidecars are unsupported');
       }
-      const directory = this.begin(request, state);
+      signal?.throwIfAborted();
+      const directory = this.begin(recorded, state);
       const controller = new AbortController();
+      const abort = () => controller.abort();
+      signal?.addEventListener('abort', abort, { once: true });
+      if (signal?.aborted) abort();
       this.active.set(request.operationId, controller);
       try {
         const backup = join(directory, 'before'); mkdirSync(backup);
@@ -314,10 +377,17 @@ export class UnrealProject {
         if (!equalInventory(candidate, inventory(stage, this.project.descriptor))) throw new Error('Candidate changed on reopening');
         controller.signal.throwIfAborted();
         this.authorize(request.projectId, 'read', 'write', 'execute');
-        return this.publish(request, state, stage, candidate, verified, { engineVersion: reopened.engine_version,
-          levels: reopened.levels, resources: delta.map(name => ({ name, before: before[name] ?? null, after: candidate[name] ?? null })) });
+        const evidence = { engineVersion: reopened.engine_version,
+          levels: reopened.levels, resources: delta.map(name => ({ name, before: before[name] ?? null, after: candidate[name] ?? null })) };
+        return this.grantFence(() => {
+          controller.signal.throwIfAborted();
+          this.authorize(request.projectId, 'read', 'write', 'execute');
+          const receipt = this.prospectiveReceipt(request, state, evidence);
+          const publish = fence => this.publish(request, state, stage, candidate, verified, evidence, ['read', 'write', 'execute'], fence);
+          return coordinate ? coordinate(receipt, candidate, publish) : publish();
+        });
       } catch (error) { this.fail(request.operationId, before); throw error instanceof BridgeError ? error : new BridgeError('OPERATION_FAILED', 'Staged editor operation failed; inspect durable evidence'); }
-      finally { this.active.delete(request.operationId); }
+      finally { signal?.removeEventListener('abort', abort); this.active.delete(request.operationId); }
     });
   }
   replay(id, request) {
@@ -339,7 +409,12 @@ export class UnrealProject {
       .run(request.operationId, this.ownerId, now, now + 2 * this.timeoutMs + 60_000);
     return directory;
   }
-  publish(request, state, candidateRoot, after, levels, evidence, required = ['read', 'write', 'execute']) {
+  prospectiveReceipt(request, state, evidence) {
+    const row = this.db.prepare('SELECT checkpoint FROM operations WHERE id=?').get(request.operationId);
+    return { projectId: request.projectId, operationId: request.operationId, revision: state.revision + 1,
+      checkpointId: row.checkpoint, replayed: false, ...evidence };
+  }
+  publish(request, state, candidateRoot, after, levels, evidence, required = ['read', 'write', 'execute'], fence) {
     const before = parse(state.inventory);
     assertEditorIdle();
     this.authorize(request.projectId, ...required);
@@ -348,18 +423,18 @@ export class UnrealProject {
       reject('RECOVERY_REQUIRED', 'Operation ownership or publication lease is no longer valid');
     }
     if (!equalInventory(before, this.observe())) reject('EXTERNAL_CHANGE', 'Live project changed before publication');
-    const row = this.db.prepare('SELECT checkpoint FROM operations WHERE id=?').get(request.operationId);
     this.db.prepare("UPDATE operations SET status='publishing',after_inventory=?,after_levels=?,evidence=?,pid=NULL WHERE id=?")
       .run(marshal(after), marshal(levels), marshal(evidence), request.operationId);
     for (const name of changedResources(before, after)) {
       this.authorize(request.projectId, ...required);
       assertEditorIdle();
+      fence?.();
       this.publisher(this.project.workspace, this.project.privateDirectory, candidateRoot, name, before[name], after[name]);
     }
     assertEditorIdle();
     if (!equalInventory(after, this.observe())) reject('RECOVERY_REQUIRED', 'Live inventory differs from verified candidate');
-    const result = { projectId: request.projectId, operationId: request.operationId, revision: state.revision + 1,
-      checkpointId: row.checkpoint, replayed: false, ...evidence };
+    fence?.();
+    const result = this.prospectiveReceipt(request, state, evidence);
     this.db.exec('BEGIN IMMEDIATE');
     try {
       this.db.prepare('UPDATE state SET revision=?,inventory=?,levels=? WHERE project_id=?')
@@ -371,6 +446,7 @@ export class UnrealProject {
   }
   fail(id, before) {
     const row = this.db.prepare('SELECT status FROM operations WHERE id=?').get(id);
+    if (row?.status === 'committed') return;
     // Only an unchanged live inventory with no surviving editor may become terminal.
     try {
       assertEditorIdle();
@@ -400,15 +476,16 @@ export class UnrealProject {
         copySnapshot(this.project.workspace, backup, Object.fromEntries(delta.filter(name => before[name]).map(name => [name, before[name]])));
         const candidate = join(directory, 'candidate'); mkdirSync(candidate);
         copySnapshot(join(this.directory(target.id), 'before'), candidate, Object.fromEntries(delta.filter(name => after[name]).map(name => [name, after[name]])));
-        return this.publish(request, state, candidate, after, parse(target.before_levels),
+        return this.grantFence(() => this.publish(request, state, candidate, after, parse(target.before_levels),
           { restoredCheckpointId: request.checkpointId, resources: delta.map(name => ({ name, before: before[name] ?? null, after: after[name] ?? null })) },
-          ['read', 'rollback']);
+          ['read', 'rollback']));
       } catch { this.fail(request.operationId, before); reject('RECOVERY_REQUIRED', 'Rollback requires local reconciliation'); }
     });
   }
   async recover() {
     this.authorize(this.project.id, 'read', 'rollback');
-    return this.locked(async () => {
+    return this.locked(() => this.grantFence(() => {
+      this.authorize(this.project.id, 'read', 'rollback');
       assertEditorIdle();
       const row = this.pending();
       if (!row) reject('NO_PENDING_OPERATION', 'No operation needs reconciliation');
@@ -434,6 +511,6 @@ export class UnrealProject {
       if (!equalInventory(before, this.observe())) reject('RECOVERY_CONFLICT', 'Restored inventory differs from baseline');
       this.db.prepare("UPDATE operations SET status='failed',pid=NULL,error='Locally reconciled to prior inventory' WHERE id=?").run(row.id);
       return { operationId: row.id, revision: state.revision, restored: true };
-    });
+    }));
   }
 }

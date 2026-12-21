@@ -1,15 +1,16 @@
 import { parseArgs } from 'node:util';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { registerUnrealProject, updateUnrealPermissions, UnrealProject } from '../core/state/unreal-project.mjs';
+import { registerUnrealProject, updateUnrealPermissions, enableUnrealProduction, UnrealProject } from '../core/state/unreal-project.mjs';
+import { GameMemory } from '../core/state/game-memory.mjs';
 
 const { positionals, values } = parseArgs({ allowPositionals: true, options: {
   project: { type: 'string' }, 'unreal-root': { type: 'string' }, grant: { type: 'string' },
   read: { type: 'boolean' }, write: { type: 'boolean' }, execute: { type: 'boolean' }, rollback: { type: 'boolean' },
-  'confirm-exclusive': { type: 'boolean' }, 'read-only': { type: 'boolean' },
+  'confirm-exclusive': { type: 'boolean' }, 'read-only': { type: 'boolean' }, 'memory-grant': { type: 'string' },
 } });
 const [command] = positionals;
-if (positionals.length !== 1) throw new Error('Choose register, permissions, describe, recover or codex-config');
+if (positionals.length !== 1) throw new Error('Choose register, permissions, enable-production, describe, recover or codex-config');
 const permissions = Object.fromEntries(['read', 'write', 'execute', 'rollback'].map(key => [key, Boolean(values[key])]));
 let result;
 if (command === 'register') {
@@ -18,14 +19,24 @@ if (command === 'register') {
 } else {
   if (!values.grant) throw new Error('Supply registered local Unreal grant');
   if (command === 'permissions') result = updateUnrealPermissions(resolve(values.grant), permissions);
+  else if (command === 'enable-production') result = enableUnrealProduction(resolve(values.grant));
   else {
     const project = new UnrealProject(resolve(values.grant));
     try {
       if (command === 'describe') result = project.describe(project.project.id);
       else if (command === 'codex-config') {
         const server = fileURLToPath(new URL('../mcp-server/server.mjs', import.meta.url));
-        const args = [server, '--unreal-grant', project.project.grantFile, ...(values['read-only'] ? ['--read-only'] : [])];
-        result = `[mcp_servers.aaa_builder_unreal]\ncommand = ${JSON.stringify(process.execPath)}\nargs = ${JSON.stringify(args)}\ntool_timeout_sec = 420\n`;
+        const args = [server, '--unreal-grant', project.project.grantFile];
+        if (values['memory-grant']) {
+          const memory = new GameMemory(resolve(values['memory-grant']), { readOnly: true });
+          try {
+            if (memory.grant.workspace !== project.project.workspace) throw new Error('Memory and Unreal project roots must match');
+            args.push('--memory-grant', memory.grant.grantFile);
+          } finally { memory.close(); }
+        }
+        if (values['read-only']) args.push('--read-only');
+        const name = values['memory-grant'] ? 'aaa_builder_project' : 'aaa_builder_unreal';
+        result = `[mcp_servers.${name}]\ncommand = ${JSON.stringify(process.execPath)}\nargs = ${JSON.stringify(args)}\ntool_timeout_sec = 480\n`;
       }
       else if (command === 'recover') {
         if (!values['confirm-exclusive']) throw new Error('Verify project and editor exclusivity before local reconciliation');

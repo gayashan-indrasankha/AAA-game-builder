@@ -71,7 +71,8 @@ host plugin discovery. Uninitialized projects expose only
 `builder_setup_status`. Local memory and production tools use the same core;
 the generalized Unreal bridge supports a bounded content-only project scope.
 The Phase 0 editor bridge remains available through its existing fixture-scoped
-explicit configuration. Mutating external production job executors remain pending.
+explicit configuration. The versioned external production executors operate
+only on approved typed plan tasks with both grants bound to the same root.
 
 ## Authorized Unreal project
 
@@ -99,3 +100,33 @@ approved resources. The current inventory limits are 4 GiB and 10,000 source fil
 If recovery is required, close all editor processes and review the durable evidence.
 The local owner may run `recover --grant "<grant>" --confirm-exclusive`. Do not
 manually unblock or overwrite an ambiguous resource. Preserve the private journal.
+
+## Plan-bound Unreal production
+
+Existing version-1 Unreal grants continue to support standalone editor tools.
+Stop older host sessions; the local owner can explicitly enable the coordinated
+grant format without changing permissions or project resources:
+
+```powershell
+node runtime/scripts/unreal-project.mjs enable-production --grant "<project root>/.aaa-unreal/grant.json"
+node runtime/scripts/unreal-project.mjs codex-config --grant "<project root>/.aaa-unreal/grant.json" --memory-grant "<project root>/.aaa-builder/grant.json"
+```
+
+New registrations already use coordination version 2. The older runtime cannot
+open a coordinated Unreal grant. The first approved external task upgrades the
+memory journal metadata to version 2 so previous runtimes cannot use generic
+recovery on an external attempt. Current runtimes support old local-only state.
+Keep both host bindings on the current package; restart sessions after migration.
+
+Discover `production_capabilities` for the canonical registered project, exact
+scopes and availability. Propose a typed `external` task against the approved
+Bible and explicit editor revision, then use the local owner plan approval CLI.
+The only external capabilities are managed level creation, cube placement,
+transform update and inspection. Each run durably records its operation ID before
+launching a real editor process. Cancellation can return `reconciling`; a timeout
+does not establish editor termination. Use the local owner editor recovery
+command if the Unreal journal is pending, then invoke `production_job_recover`
+to reconcile the linked job. Retry only a terminal failed attempt. A committed
+receipt with lost acknowledgement is verified and accepted without repeating
+its mutation. Do not bypass the production journal by issuing a direct edit
+for a pending production task.

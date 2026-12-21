@@ -21,7 +21,7 @@ export function createServer({ grant, memoryGrant, unrealGrant, readOnly = false
     if (memory && unreal && memory.grant.workspace !== unreal.project.workspace) throw new Error('Memory and Unreal project roots must match');
     if (memory) {
       registerMemoryTools(server, memory);
-      registerProductionTools(server, new ProductionStore(memory));
+      registerProductionTools(server, new ProductionStore(memory, { unreal }));
     }
     if (unreal) registerUnrealTools(server, unreal);
   }

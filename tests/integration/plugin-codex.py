@@ -10,7 +10,7 @@ import time
 import uuid
 
 
-def exercise(workspace, home, absent=False, unreal=False):
+def exercise(workspace, home, absent=False, unreal=False, external=False):
     env = dict(os.environ, CODEX_HOME=str(home))
     process = subprocess.Popen(["codex.exe", "app-server", "--stdio", "--strict-config"],
                                cwd=workspace, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -36,7 +36,7 @@ def exercise(workspace, home, absent=False, unreal=False):
         nonlocal counter
         counter += 1
         send({"id": counter, "method": method, "params": params})
-        deadline = time.monotonic() + 90
+        deadline = time.monotonic() + (450 if external else 90)
         while True:
             msg = messages.get(timeout=max(0, deadline - time.monotonic()))
             if msg is None:
@@ -78,6 +78,26 @@ def exercise(workspace, home, absent=False, unreal=False):
                 assert not reply.get("isError"), reply
             return data
 
+        if external:
+            ids = json.loads((workspace / "external-host-fixture.json").read_text())
+            capabilities = call("production_capabilities", {"projectId": ids["projectId"]})
+            assert capabilities["externalProject"]["unrealProjectId"] == ids["unrealProjectId"]
+            assert {item["executor"] for item in capabilities["executors"] if item.get("available")} == {
+                "unreal.create_level", "unreal.place_cube", "unreal.set_transform", "unreal.inspect"}
+            request_args = {"projectId": ids["projectId"], "planId": ids["planId"], "planRevision": 0,
+                            "requestId": ids["createRequestId"]}
+            result = call("production_job_run_next", request_args)
+            assert result["jobId"] == ids["createJobId"] and result["status"] == "succeeded", result
+            replay = call("production_job_run_next", request_args)
+            assert replay["replayed"] and replay["operationId"] == result["operationId"]
+            evidence = call("production_job_evidence", {"projectId": ids["projectId"], "jobId": ids["createJobId"]})
+            payload = evidence["artifacts"][0]["payload"]
+            assert payload["editorRevision"] == ids["expectedRevision"] and payload["resourceDigests"]
+            call("production_job_queue", {"projectId": str(uuid.uuid4()), "jobId": ids["inspectJobId"],
+                                          "requestId": str(uuid.uuid4())}, "UNAUTHORIZED")
+            print("PASS: installed Codex combined plugin executed actual approved Unreal level creation and replayed the same receipt")
+            return
+
         if unreal:
             grant = json.loads((workspace / ".aaa-unreal/grant.json").read_text())
             described = call("unreal_describe", {})
@@ -118,5 +138,6 @@ if __name__ == "__main__":
     parser.add_argument("home", type=pathlib.Path)
     parser.add_argument("--absent", action="store_true")
     parser.add_argument("--unreal", action="store_true")
+    parser.add_argument("--external", action="store_true")
     args = parser.parse_args()
-    exercise(args.workspace.resolve(), args.home.resolve(), args.absent, args.unreal)
+    exercise(args.workspace.resolve(), args.home.resolve(), args.absent, args.unreal, args.external)

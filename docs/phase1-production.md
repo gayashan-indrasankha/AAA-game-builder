@@ -65,7 +65,7 @@ All existing memory/fixture tools and host configurations remain supported. In m
 | `production_job_queue`, `production_job_run_next` | Queue and execute one ready job |
 | `production_job_cancel`, `production_job_retry`, `production_job_recover` | Cancel, bounded retry, reconcile expired lease |
 
-The server persists the added tables in the project's existing SQLite database. Read-only startup of a legacy database does not create production tables. Writable startup migrates additively on first use. Owner decisions and job-grant changes remain local CLI actions. No MCP tool accepts paths, scripts, shell commands, secrets, or executor implementations. Status and evidence read within a single SQLite snapshot.
+The server persists the added tables in the project's existing SQLite database. Read-only startup of a legacy database does not create production tables. Writable startup migrates additively on first use. Owner decisions and job-grant changes remain local CLI actions. Approved external contracts may contain the exact registered workspace and typed editor operations. The server rejects arbitrary filesystem paths, scripts, shell commands, secrets and executor implementations. Status and evidence read within a single SQLite snapshot.
 
 ## Invalidation and accepted work reuse
 
@@ -75,7 +75,7 @@ Inputs are the task definition, selected requirements, explicitly declared game/
 
 `canon.snapshot` is a genuine local deterministic capability. It captures approved canonical fields and referenced entities, requirements and source Bible revision into a durable structured `canon_snapshot` artifact with SHA-256 digest and explicit artifact validation evidence. It requires exactly `canon.snapshot`, `bible.read`, `evidence.write`, and one snapshot artifact. It does not invoke Unreal or generate assets. The failure, delay, invalid output and interruption scenarios in the integration suite use a separate controlled in-process test registry unavailable from the real shared server. Controlled tests verify the orchestration contract but do not demonstrate genuine Unreal production jobs, external resource rollback or AAA-quality capabilities.
 
-Current checkpoints are durable pre-execution input/dependency records and accepted output records for pure local artifacts. They do not snapshot arbitrary external editor files. A future Unreal/Blender executor must supply side-effect idempotency, adapter-specific reversible checkpoints, resource reconciliation and cancellation semantics before registration. An expired lease cannot guarantee that an external process stopped. The current registry intentionally has no such executor.
+Pure-local checkpoints are durable pre-execution input/dependency records and accepted output records. Version 0.1.3 extends the registry with real Unreal operations using separate durable editor checkpoints, verified resource digests, plan-bound transaction fencing and adapter-specific recovery. An expired lease cannot guarantee that an external process stopped. See [durable Unreal production](phase1-external-production.md) for the tested external contract, grant migration, invalidation and evidence. Blender remains a forthcoming adapter.
 
 ## Reproduction and acceptance evidence
 

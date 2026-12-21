@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { stableId, entities } from './game-bible.mjs';
+import { edits, unrealId, unrealRevision } from './unreal-operation.mjs';
 
 const label = z.string().trim().min(1).max(200);
 const text = z.string().trim().min(1).max(4000);
@@ -15,11 +16,42 @@ const criterion = z.discriminatedUnion('check', [
 ]);
 
 const requirement = z.strictObject({ id: stableId, description: text, bibleEntityIds: ids });
+export const externalContract = z.strictObject({
+  schemaVersion: z.literal(1), unrealProjectId: unrealId, workspace: z.string().min(1).max(1024),
+  expectedEditorRevision: unrealRevision, levelIds: z.array(unrealId).min(1).max(8),
+  operation: z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('apply'), changes: edits }),
+    z.strictObject({ kind: z.literal('inspect') }),
+  ]),
+}).superRefine((contract, context) => {
+  const levels = new Set(contract.levelIds);
+  if (levels.size !== contract.levelIds.length || (contract.operation.kind === 'apply' &&
+    (contract.operation.changes.some(change => !levels.has(change.levelId)) ||
+      levels.size !== new Set(contract.operation.changes.map(change => change.levelId)).size))) {
+    context.addIssue({ code: 'custom', message: 'Level scope must exactly match the operation' });
+  }
+});
+export const externalNames = Object.freeze({
+  create_level: 'unreal.create_level', place_cube: 'unreal.place_cube', set_transform: 'unreal.set_transform',
+  inspect: 'unreal.inspect',
+});
+export const isExternalTask = task => Boolean(task.external);
 export const taskSchema = z.strictObject({ id: stableId, title: label, description: text,
   requirementIds: ids.min(1), dependsOnTaskIds: ids, executor: name, requiredCapabilities: names,
   authorizationScopes: names, bibleInputs: z.strictObject({ game: z.boolean(), worldRules: z.boolean(), entityIds: ids }),
   expectedArtifacts: z.array(artifact).min(1).max(64), acceptanceCriteria: z.array(criterion).min(1).max(128),
-  maxAttempts: z.number().int().min(1).max(5), timeoutMs: z.number().int().min(50).max(60_000),
+  maxAttempts: z.number().int().min(1).max(5), timeoutMs: z.number().int().min(50).max(420_000),
+  external: externalContract.optional(),
+}).superRefine((task, context) => {
+  const external = task.external;
+  const names = Object.values(externalNames);
+  const expected = external?.operation.kind === 'inspect' ? externalNames.inspect
+    : external ? externalNames[external.operation.changes[0].kind] : null;
+  if (external ? task.executor !== expected || (external.operation.kind === 'apply' &&
+    external.operation.changes.some(change => externalNames[change.kind] !== expected))
+    : names.includes(task.executor) || task.timeoutMs > 60_000) {
+    context.addIssue({ code: 'custom', message: 'Executor requires its matching typed external contract and timeout' });
+  }
 });
 
 export function topologicalTasks(tasks) {

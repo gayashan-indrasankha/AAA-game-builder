@@ -1,5 +1,20 @@
 import { createHash } from 'node:crypto';
-import { taskInputs, topologicalTasks } from '../schemas/production-plan.mjs';
+import { taskInputs, topologicalTasks, isExternalTask } from '../schemas/production-plan.mjs';
+
+export const externalSchema = `
+  CREATE TABLE IF NOT EXISTS production_external_attempts (
+    attempt_id TEXT PRIMARY KEY, job_id TEXT NOT NULL, operation_id TEXT UNIQUE NOT NULL,
+    binding TEXT NOT NULL, status TEXT NOT NULL, receipt TEXT);
+  CREATE TABLE IF NOT EXISTS production_resource_heads (
+    unreal_id TEXT NOT NULL, resource TEXT NOT NULL, digest TEXT NOT NULL, producer_job TEXT NOT NULL,
+    PRIMARY KEY(unreal_id,resource));`;
+export function enableExternalSchema(db) {
+  db.exec(externalSchema);
+  db.exec('UPDATE production_meta SET schema_version=2 WHERE singleton=1');
+}
+export const schemaVersion = db => db.prepare('SELECT schema_version FROM production_meta WHERE singleton=1').get()?.schema_version;
+export const externalAttempt = (db, attemptId) => attemptId && schemaVersion(db) === 2
+  ? db.prepare('SELECT * FROM production_external_attempts WHERE attempt_id=?').get(attemptId) : null;
 
 export const productionSchema = `
   CREATE TABLE IF NOT EXISTS production_meta (singleton INTEGER PRIMARY KEY CHECK(singleton=1), schema_version INTEGER NOT NULL);
@@ -40,9 +55,10 @@ export const jobsFor = (db, planId, revision) => db.prepare('SELECT * FROM produ
 export const jobById = (db, id) => db.prepare('SELECT * FROM production_jobs WHERE id=?').get(id);
 
 const transitions = {
-  approved: ['queued', 'blocked', 'cancelled'], queued: ['running', 'blocked', 'cancelled'],
-  blocked: ['queued', 'cancelled'], running: ['validating', 'failed', 'cancelled', 'blocked'],
-  validating: ['succeeded', 'failed', 'cancelled', 'blocked'], failed: ['queued', 'blocked', 'cancelled'],
+  approved: ['queued', 'blocked', 'cancelled', 'invalidated'], queued: ['running', 'blocked', 'cancelled', 'invalidated'],
+  blocked: ['queued', 'cancelled', 'invalidated'], running: ['validating', 'failed', 'cancelled', 'blocked', 'reconciling', 'invalidated'],
+  validating: ['succeeded', 'failed', 'cancelled', 'blocked', 'reconciling', 'invalidated'], failed: ['queued', 'blocked', 'cancelled', 'invalidated'],
+  reconciling: ['failed', 'cancelled', 'invalidated', 'validating'],
   cancelled: [], succeeded: ['invalidated'], invalidated: [],
 };
 
@@ -56,6 +72,12 @@ export function transition(db, job, to, reason = null) {
   if (job.status !== to && !transitions[job.status].includes(to)) throw new Error(`Invalid job transition ${job.status} -> ${to}`);
   db.prepare('UPDATE production_jobs SET status=?, reason=? WHERE id=?').run(to, reason, job.id);
   event(db, job.id, job.status, to, reason, job.active_attempt);
+  if (to === 'reconciling' && job.active_attempt) {
+    const attempt = db.prepare('SELECT request_id FROM production_attempts WHERE id=?').get(job.active_attempt);
+    const request = db.prepare('SELECT receipt FROM production_requests WHERE id=?').get(attempt.request_id);
+    if (request) db.prepare('UPDATE production_requests SET receipt=? WHERE id=?')
+      .run(JSON.stringify({ ...JSON.parse(request.receipt), status: to, reason }), attempt.request_id);
+  }
 }
 
 export function finishAttempt(db, job, status, error, evidence = null) {
@@ -74,6 +96,10 @@ export function finishAttempt(db, job, status, error, evidence = null) {
 
 export function blockSuperseded(db, job, reason) {
   if (['succeeded', 'invalidated', 'cancelled'].includes(job.status)) return;
+  if (externalAttempt(db, job.active_attempt)) {
+    transition(db, job, 'reconciling', reason);
+    return;
+  }
   transition(db, job, 'blocked', reason);
   if (job.active_attempt) finishAttempt(db, job, 'interrupted', reason);
 }
@@ -82,7 +108,7 @@ export function blockSuperseded(db, job, reason) {
 // may not yet have the additive production schema.
 export function invalidateForBibleApproval(db, bible, revision) {
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='production_versions'").get()) return;
-  if (db.prepare('SELECT schema_version FROM production_meta WHERE singleton=1').get()?.schema_version !== 1) {
+  if (![1, 2].includes(schemaVersion(db))) {
     throw new Error('Production journal version is not supported');
   }
   const versions = db.prepare(`SELECT v.* FROM production_versions v WHERE v.revision=(
@@ -94,7 +120,7 @@ export function invalidateForBibleApproval(db, bible, revision) {
     const affected = new Set();
     for (const task of topologicalTasks(plan.tasks)) {
       const job = jobs.get(task.id);
-      if (inputHash(plan, task, bible, revision) !== job.input_hash || task.dependsOnTaskIds.some(id => affected.has(id))) affected.add(task.id);
+      if (isExternalTask(task) || inputHash(plan, task, bible, revision) !== job.input_hash || task.dependsOnTaskIds.some(id => affected.has(id))) affected.add(task.id);
       if (job.status === 'succeeded' && affected.has(task.id)) transition(db, job, 'invalidated', 'BIBLE_INPUT_CHANGED');
       else blockSuperseded(db, job, 'STALE_BIBLE');
     }
