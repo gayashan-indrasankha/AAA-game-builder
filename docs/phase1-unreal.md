@@ -73,6 +73,10 @@ Tested using the installed Unreal Engine 5.9.0 commandlet on disposable original
 | Concurrency and cancellation | Passed. A separate process was refused while an actual commandlet was active. Cancellation stopped that process and unchanged live inventory was verified. |
 | Timeout and controller crash | Passed. A deliberately short timeout stopped an actual commandlet. A separate controller process was killed while its real Unreal child was active. Pending journal survived; read/write work remained fenced. Only after actual editor process inventory became idle did local reconciliation restore the unchanged baseline. |
 | UE API integration defects | Initial actual worker saved maps only in staging, then failed due to GUID property access; the engine's GuidLibrary conversion corrected it. A second actual invocation revealed default Android File Server settings generated a project Config file; the controller refused publication. Explicitly disabling that plugin in the disposable descriptor enabled the passing tests. |
+| Final local packages | Both v0.1.2 final ZIPs were built twice with byte-identical SHA-256 hashes, extracted outside the checkout into paths with spaces, and passed complete integrity inventory verification. Both contain 3,675 identical runtime files; private state filenames were absent. |
+| Actual Codex installed plugin | Isolated desktop Codex 0.179.0-alpha.5.1 native install, removal, reinstall, skill discovery, six Unreal tools and explicit read-only project binding passed. An initial installed invocation revealed an Unreal commandlet backslash escape in the packaged worker path. Normalizing the fixed script path to forward slashes corrected it. Actual app-server calls reopened two committed managed maps at revision 5 and rejected foreign-project access. |
+| Actual Claude Code installed plugin | Claude Code 2.1.346 native manifest validation, isolated install/uninstall/reinstall and a separate first-party authenticated local-scope installation passed. The connected plugin's actual `unreal_describe` and `unreal_inspect` tool events returned revision 5, two managed maps and two registered World assets. A foreign project returned `UNAUTHORIZED`. The local-scope registration was removed afterward. |
+| Existing core and Phase 0 regression | Final `test:memory`, `test:production` and actual `game-memory.mjs --phase0-grant <private fixture grant>` suites passed, including genuine Phase 0 material edit/restoration. Existing pure-local job execution remains unchanged. |
 
 Reproduction:
 
@@ -83,6 +87,13 @@ node tests/integration/unreal-authorization.mjs "<private fixture grant>"
 ```
 
 The recovery test uses the first suite's initialized original fixture, actual Unreal commandlets, a controlled publisher failure after a real replacement, separate Node processes, and explicit test-owner recovery. The authorization test leaves the disposable fixture read/execute only for installed-host tests. No controlled executor is registered as an Unreal production job.
+
+Final local development packages are under ignored `dist/0.1.2-final`. Build with `python scripts/build-plugins.py --output <new directory>`; comparison build `dist/repro-0.1.2-final` returned matching archives. Use the bundled README and native marketplace instructions from [Phase 1 packaging](phase1-packaging.md). The Codex actual host verification is `python tests/integration/plugin-codex.py <fixture workspace> <isolated Codex home> --unreal`. Claude's authenticated test used a local-scope install and read-only synthetic project grant, allowed only the two plugin tools and removed its temporary registration after the session. Verify the following final archive digests:
+
+```text
+9c50cda85a870cba9fbb86d78d5f4635b471ef38b9b8fb6667a40336fa2c6b51  codex-aaa-game-builder-0.1.2.zip
+1faf56acbe3e727186872bdea022f3a1942427567c6e6276849117ff578070f0  claude-code-aaa-game-builder-0.1.2.zip
+```
 
 ## Remaining integration gate
 
