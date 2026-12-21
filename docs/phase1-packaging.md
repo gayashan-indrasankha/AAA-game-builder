@@ -1,5 +1,7 @@
 # Phase 1 — local cross-agent plugin packaging
 
+The next package's registered static mesh workflow and schema migration are described in [durable asset-aware production](phase1-asset-production.md).
+
 The v0.1.3 packaging and combined project binding extend this verified lifecycle with the [durable Unreal production executors](phase1-external-production.md). The relevant project migration requires stopping older sessions and explicit owner activation of the coordinated grant.
 
 Development checkpoint 0.1.1 implements two installable local marketplaces. The packages carry the shared project memory, planning and orchestration runtime and one production workflow skill. This milestone covers the local development plugin lifecycle. The Unreal bridge retains its previously verified explicit fixture configuration.

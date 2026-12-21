@@ -121,7 +121,7 @@ Keep both host bindings on the current package; restart sessions after migration
 Discover `production_capabilities` for the canonical registered project, exact
 scopes and availability. Propose a typed `external` task against the approved
 Bible and explicit editor revision, then use the local owner plan approval CLI.
-The only external capabilities are managed level creation, cube placement,
+Initial external capabilities are managed level creation, cube placement,
 transform update and inspection. Each run durably records its operation ID before
 launching a real editor process. Cancellation can return `reconciling`; a timeout
 does not establish editor termination. Use the local owner editor recovery
@@ -130,3 +130,32 @@ to reconcile the linked job. Retry only a terminal failed attempt. A committed
 receipt with lost acknowledgement is verified and accepted without repeating
 its mutation. Do not bypass the production journal by issuing a direct edit
 for a pending production task.
+
+### Registered static mesh production
+
+Stop older host sessions before using the local owner-only asset workflow.
+Activate schema-3 coordination explicitly and register an existing trusted local
+mesh package against its approved Bible identity and provenance:
+
+```powershell
+node runtime/scripts/unreal-project.mjs enable-assets --grant "<project root>/.aaa-unreal/grant.json"
+node runtime/scripts/asset-registry.mjs register --memory-grant "<project root>/.aaa-builder/grant.json" --unreal-grant "<project root>/.aaa-unreal/grant.json" --asset "<approved asset UUID>" --package "/Game/AAAAssets/LocalMesh" --expected-editor-revision 0 --expected-bible-revision 0 --approve
+```
+
+Use the actual current editor and Bible revisions when reviewing registration.
+Existing verified registrations remain version 1. Read the exact record through
+`unreal_asset_read`. Version-2 external contracts require `assets` entries with
+`assetId`, `version`, `recordDigest`, `provenance` (from `canon.provenance`)
+and `dependencies` copied from the verified record. Include every affected
+registered asset as a declared Bible input, including pre-existing actors in
+the target levels. Use the four asset executors advertised by
+`production_capabilities`. Registered-asset inspection has `operation.kind`
+`inspect_assets` and an empty `levelIds` array.
+
+Owner approval of the first asset-aware plan advances production journal
+metadata to schema 3. Older packaged runtime versions cannot open the upgraded
+production journal. Stop them before migration. No automatic import, asset
+replacement, provenance adoption, texture dependency, or external artifact reuse
+is enabled. Shared mesh and material packages remain read-only. Drift can
+invalidate approved artifacts and downstream work; review the recorded job
+status and resolve ambiguous project inventory through the local owner workflow.

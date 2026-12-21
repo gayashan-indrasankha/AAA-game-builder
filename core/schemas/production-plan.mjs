@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { stableId, entities } from './game-bible.mjs';
 import { edits, unrealId, unrealRevision } from './unreal-operation.mjs';
+import { assetBinding } from './asset-registry.mjs';
 
 const label = z.string().trim().min(1).max(200);
 const text = z.string().trim().min(1).max(4000);
@@ -16,25 +17,47 @@ const criterion = z.discriminatedUnion('check', [
 ]);
 
 const requirement = z.strictObject({ id: stableId, description: text, bibleEntityIds: ids });
-export const externalContract = z.strictObject({
+const legacyContract = z.strictObject({
   schemaVersion: z.literal(1), unrealProjectId: unrealId, workspace: z.string().min(1).max(1024),
   expectedEditorRevision: unrealRevision, levelIds: z.array(unrealId).min(1).max(8),
   operation: z.discriminatedUnion('kind', [
     z.strictObject({ kind: z.literal('apply'), changes: edits }),
     z.strictObject({ kind: z.literal('inspect') }),
   ]),
-}).superRefine((contract, context) => {
+});
+const assetContract = z.strictObject({ schemaVersion: z.literal(2), unrealProjectId: unrealId, workspace: z.string().min(1).max(1024),
+  expectedEditorRevision: unrealRevision, levelIds: z.array(unrealId).max(8),
+  assets: z.array(assetBinding).min(1).max(128),
+  operation: z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('apply'), changes: edits }),
+    z.strictObject({ kind: z.literal('inspect') }),
+    z.strictObject({ kind: z.literal('inspect_assets') }),
+  ]),
+});
+export const externalContract = z.discriminatedUnion('schemaVersion', [legacyContract, assetContract]).superRefine((contract, context) => {
   const levels = new Set(contract.levelIds);
-  if (levels.size !== contract.levelIds.length || (contract.operation.kind === 'apply' &&
+  if (levels.size !== contract.levelIds.length || (contract.operation.kind === 'inspect_assets' ? levels.size !== 0 : levels.size === 0) || (contract.operation.kind === 'apply' &&
     (contract.operation.changes.some(change => !levels.has(change.levelId)) ||
       levels.size !== new Set(contract.operation.changes.map(change => change.levelId)).size))) {
     context.addIssue({ code: 'custom', message: 'Level scope must exactly match the operation' });
+  }
+  if (contract.schemaVersion === 2) {
+    const ids = contract.assets.map(asset => asset.assetId);
+    if (new Set(ids).size !== ids.length || (contract.operation.kind === 'inspect_assets' && ids.length > 8)) {
+      context.addIssue({ code: 'custom', message: 'Asset scope must contain distinct registered identities' });
+    }
+    if (contract.operation.kind === 'apply' && contract.operation.changes.some(change => change.kind === 'place_static_mesh' &&
+      !contract.assets.some(asset => asset.assetId === change.assetId && asset.version === change.assetVersion))) {
+      context.addIssue({ code: 'custom', message: 'Every placement requires its exact registered asset binding' });
+    }
   }
 });
 export const externalNames = Object.freeze({
   create_level: 'unreal.create_level', place_cube: 'unreal.place_cube', set_transform: 'unreal.set_transform',
   inspect: 'unreal.inspect',
 });
+export const assetExternalNames = Object.freeze({ place_static_mesh: 'unreal.place_static_mesh',
+  set_transform: 'unreal.set_asset_transform', inspect: 'unreal.inspect_asset_level', inspect_assets: 'unreal.inspect_registered_assets' });
 export const isExternalTask = task => Boolean(task.external);
 export const taskSchema = z.strictObject({ id: stableId, title: label, description: text,
   requirementIds: ids.min(1), dependsOnTaskIds: ids, executor: name, requiredCapabilities: names,
@@ -44,13 +67,17 @@ export const taskSchema = z.strictObject({ id: stableId, title: label, descripti
   external: externalContract.optional(),
 }).superRefine((task, context) => {
   const external = task.external;
-  const names = Object.values(externalNames);
-  const expected = external?.operation.kind === 'inspect' ? externalNames.inspect
-    : external ? externalNames[external.operation.changes[0].kind] : null;
+  const names = [...Object.values(externalNames), ...Object.values(assetExternalNames)];
+  const mapping = external?.schemaVersion === 2 ? assetExternalNames : externalNames;
+  const expected = external?.operation.kind === 'apply' ? mapping[external.operation.changes[0]?.kind]
+    : external ? mapping[external.operation.kind] : null;
   if (external ? task.executor !== expected || (external.operation.kind === 'apply' &&
-    external.operation.changes.some(change => externalNames[change.kind] !== expected))
+    external.operation.changes.some(change => mapping[change.kind] !== expected))
     : names.includes(task.executor) || task.timeoutMs > 60_000) {
     context.addIssue({ code: 'custom', message: 'Executor requires its matching typed external contract and timeout' });
+  }
+  if (external?.schemaVersion === 2 && external.assets.some(asset => !task.bibleInputs.entityIds.includes(asset.assetId))) {
+    context.addIssue({ code: 'custom', message: 'Every registered asset must be a declared Bible input' });
   }
 });
 

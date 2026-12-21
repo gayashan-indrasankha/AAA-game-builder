@@ -1,5 +1,7 @@
 # Phase 1 — durable plan-bound Unreal production
 
+Registered static mesh production extends this transaction model. See [durable asset-aware production](phase1-asset-production.md) for the asset contract, shared dependency fingerprints and validation evidence.
+
 The external production adapter extends the existing approved plan and job journal to genuine UE 5.9.0 operations in registered content-only projects. The operation surface remains the verified managed nonpartitioned maps and engine cube actors. The local canon snapshot executor, standalone editor tools and Phase 0 fixture bridge remain supported.
 
 ## Local registration and compatibility

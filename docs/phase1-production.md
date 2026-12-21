@@ -1,5 +1,7 @@
 # Phase 1 production plans and job orchestration
 
+The [durable asset-aware production](phase1-asset-production.md) extension adds version-2 external task contracts and owner-approved journal schema 3 while preserving existing local and primitive plans.
+
 This milestone extends the existing shared server and versioned Game Bible with a durable, owner-approved work-package graph. It does not require a new database, dependency, model API, engine installation, or host configuration format.
 
 ## Project authorization and planning

@@ -8,12 +8,12 @@ export const externalSchema = `
   CREATE TABLE IF NOT EXISTS production_resource_heads (
     unreal_id TEXT NOT NULL, resource TEXT NOT NULL, digest TEXT NOT NULL, producer_job TEXT NOT NULL,
     PRIMARY KEY(unreal_id,resource));`;
-export function enableExternalSchema(db) {
+export function enableExternalSchema(db, version = 2) {
   db.exec(externalSchema);
-  db.exec('UPDATE production_meta SET schema_version=2 WHERE singleton=1');
+  db.prepare('UPDATE production_meta SET schema_version=MAX(schema_version,?) WHERE singleton=1').run(version);
 }
 export const schemaVersion = db => db.prepare('SELECT schema_version FROM production_meta WHERE singleton=1').get()?.schema_version;
-export const externalAttempt = (db, attemptId) => attemptId && schemaVersion(db) === 2
+export const externalAttempt = (db, attemptId) => attemptId && schemaVersion(db) >= 2
   ? db.prepare('SELECT * FROM production_external_attempts WHERE attempt_id=?').get(attemptId) : null;
 
 export const productionSchema = `
@@ -108,7 +108,7 @@ export function blockSuperseded(db, job, reason) {
 // may not yet have the additive production schema.
 export function invalidateForBibleApproval(db, bible, revision) {
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='production_versions'").get()) return;
-  if (![1, 2].includes(schemaVersion(db))) {
+  if (![1, 2, 3].includes(schemaVersion(db))) {
     throw new Error('Production journal version is not supported');
   }
   const versions = db.prepare(`SELECT v.* FROM production_versions v WHERE v.revision=(

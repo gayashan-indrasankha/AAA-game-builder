@@ -1,12 +1,14 @@
-import { externalNames } from '../schemas/production-plan.mjs';
+import { externalNames, assetExternalNames } from '../schemas/production-plan.mjs';
 
 export function withUnrealExecutors(base, unreal) {
   const registry = new Map(base);
   if (!unreal || unreal.project.schemaVersion < 2) return registry;
-  for (const name of Object.values(externalNames)) {
+  const names = [...Object.values(externalNames), ...(unreal.project.schemaVersion >= 3 && unreal.assetRegistry ? Object.values(assetExternalNames) : [])];
+  for (const name of names) {
+    const readOnly = [externalNames.inspect, assetExternalNames.inspect, assetExternalNames.inspect_assets].includes(name);
     registry.set(name, { external: true, capabilities: [name],
       scopes: ['bible.read', 'evidence.write', 'unreal.read', 'unreal.execute',
-        ...(name === externalNames.inspect ? [] : ['unreal.write'])],
+        ...(readOnly ? [] : ['unreal.write'])],
       artifactKinds: ['unreal_receipt'], artifactCount: 1 });
   }
   return registry;

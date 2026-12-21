@@ -15,12 +15,12 @@ const dialogue = z.strictObject({ id: stableId, speakerId: stableId, line: text 
 const scene = z.strictObject({ id: stableId, chapterId: stableId, locationId: stableId, title: label,
   objective: text, characterIds: identifiers, assetIds: identifiers, dependsOnSceneIds: identifiers,
   dialogue: z.array(dialogue).max(1000) });
-const asset = z.strictObject({ id: stableId, name: label, role: text,
-  provenance: z.strictObject({ status: z.enum(['planned', 'original', 'owned', 'licensed']),
-    source: text.nullable(), license: text.nullable() }).superRefine((value, context) => {
-    if (value.status !== 'planned' && !value.source) context.addIssue({ code: 'custom', path: ['source'], message: 'Record the asset source' });
-    if (value.status === 'licensed' && !value.license) context.addIssue({ code: 'custom', path: ['license'], message: 'Record the license' });
-  }) });
+export const provenanceSchema = z.strictObject({ status: z.enum(['planned', 'original', 'owned', 'licensed']),
+  source: text.nullable(), license: text.nullable() }).superRefine((value, context) => {
+  if (value.status !== 'planned' && !value.source) context.addIssue({ code: 'custom', path: ['source'], message: 'Record the asset source' });
+  if (value.status === 'licensed' && !value.license) context.addIssue({ code: 'custom', path: ['license'], message: 'Record the license' });
+});
+const asset = z.strictObject({ id: stableId, name: label, role: text, provenance: provenanceSchema });
 
 const schema = z.strictObject({
   schemaVersion: z.literal(1),

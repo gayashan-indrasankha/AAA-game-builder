@@ -82,8 +82,13 @@ def exercise(workspace, home, absent=False, unreal=False, external=False):
             ids = json.loads((workspace / "external-host-fixture.json").read_text())
             capabilities = call("production_capabilities", {"projectId": ids["projectId"]})
             assert capabilities["externalProject"]["unrealProjectId"] == ids["unrealProjectId"]
-            assert {item["executor"] for item in capabilities["executors"] if item.get("available")} == {
-                "unreal.create_level", "unreal.place_cube", "unreal.set_transform", "unreal.inspect"}
+            expected = {"unreal.create_level", "unreal.place_cube", "unreal.set_transform", "unreal.inspect"}
+            if capabilities["externalProject"]["coordinationVersion"] >= 3:
+                expected.update({"unreal.place_static_mesh", "unreal.set_asset_transform", "unreal.inspect_asset_level", "unreal.inspect_registered_assets"})
+            if ids.get("asset"):
+                registered = call("unreal_asset_read", {"projectId": ids["unrealProjectId"], "assetId": ids["asset"]["assetId"], "version": 1})
+                assert registered["recordDigest"] == ids["asset"]["recordDigest"]
+            assert {item["executor"] for item in capabilities["executors"] if item.get("available")} == expected
             request_args = {"projectId": ids["projectId"], "planId": ids["planId"], "planRevision": 0,
                             "requestId": ids["createRequestId"]}
             result = call("production_job_run_next", request_args)
@@ -93,9 +98,12 @@ def exercise(workspace, home, absent=False, unreal=False, external=False):
             evidence = call("production_job_evidence", {"projectId": ids["projectId"], "jobId": ids["createJobId"]})
             payload = evidence["artifacts"][0]["payload"]
             assert payload["editorRevision"] == ids["expectedRevision"] and payload["resourceDigests"]
+            if ids.get("asset"):
+                assert payload["assetDependencies"] == [ids["asset"]]
+                assert payload["receipt"]["levels"][0]["actors"][0]["actorId"] == ids["actorId"]
             call("production_job_queue", {"projectId": str(uuid.uuid4()), "jobId": ids["inspectJobId"],
                                           "requestId": str(uuid.uuid4())}, "UNAUTHORIZED")
-            print("PASS: installed Codex combined plugin executed actual approved Unreal level creation and replayed the same receipt")
+            print("PASS: installed Codex combined plugin executed actual approved Unreal production and replayed the same receipt")
             return
 
         if unreal:

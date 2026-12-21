@@ -4,7 +4,7 @@ import { join, dirname, basename } from 'node:path';
 import { BridgeError } from './phase0-project.mjs';
 import { confined } from './confined-path.mjs';
 import { equalInventory, inventory, fileDigest } from './unreal-inventory.mjs';
-import { registerAssetRequest, registeredAssetId, meshReport } from '../schemas/asset-registry.mjs';
+import { registerAssetRequest, registeredAssetId, meshReport, bindingForAsset } from '../schemas/asset-registry.mjs';
 
 const reject = (code, message) => { throw new BridgeError(code, message); };
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -105,7 +105,46 @@ export class AssetRegistry {
       const key = ref.assetId + ':' + ref.assetVersion;
       if (!found.has(key)) found.set(key, this.read(projectId, ref.assetId, ref.assetVersion));
     }
-    return [...found.values()];
+    return [...found.values()].sort((a, b) => a.assetId.localeCompare(b.assetId));
+  }
+  verifyBindings(projectId, bindings) {
+    return bindings.map(binding => {
+      const record = this.read(projectId, binding.assetId, binding.version);
+      if (serialize(bindingForAsset(record)) !== serialize(binding)) reject('STALE_ASSET', 'Approved registry or dependency binding differs');
+      return record;
+    });
+  }
+  verifyScope(records, bindings) {
+    const ordered = [...bindings].sort((a, b) => a.assetId.localeCompare(b.assetId));
+    if (serialize(records.map(bindingForAsset)) !== serialize(ordered)) {
+      reject('ASSET_SCOPE_CHANGED', 'Approved asset bindings must match every asset in the affected levels');
+    }
+  }
+  async inspectProduction(projectId, bindings, { signal, accept, expectedRevision, beforeStart, operationId }) {
+    this.authorize(projectId, 'read', 'execute');
+    return this.unreal.locked(async () => {
+      beforeStart();
+      const state = this.unreal.ready(), baseline = parse(state.inventory);
+      if (state.revision !== expectedRevision) reject('STALE_REVISION', 'Project revision changed');
+      const records = this.verifyBindings(projectId, bindings);
+      const directory = this.unreal.directory(operationId);
+      mkdirSync(directory);
+      const staging = await this.unreal.stage(state, directory);
+      const report = await this.unreal.invoke(staging, directory, 'inspect-assets', { operation_id: operationId,
+        action: 'inspect_assets', changes: [], level_ids: [], asset_packages: records.map(record => record.package) }, signal);
+      if (serialize(report.meshReports?.map(item => meshReport.parse(item))) !== serialize(records.map(record => record.mesh))) {
+        reject('ASSET_VALIDATION', 'Reopened registered asset reports differ from approved registry records');
+      }
+      if (!equalInventory(inventory(staging, this.unreal.project.descriptor), baseline)) reject('EXTERNAL_CHANGE', 'Staged inventory changed');
+      return this.unreal.grantFence(() => {
+        signal?.throwIfAborted();
+        this.authorize(projectId, 'read', 'execute');
+        this.verifyBindings(projectId, bindings);
+        if (!equalInventory(this.unreal.observe(), baseline)) reject('EXTERNAL_CHANGE', 'Live inventory changed during inspection');
+        return accept({ projectId, operationId, revision: state.revision, engineVersion: report.engine_version,
+          registeredAssets: bindings, meshReports: report.meshReports }, baseline);
+      });
+    });
   }
   fence(records, callback) {
     if (this.memory.readOnly) reject('UNAUTHORIZED', 'Asset publication requires a writable same-root memory binding');

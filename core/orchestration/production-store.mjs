@@ -8,6 +8,7 @@ import { productionSchema, inputHash, timestamp, latestVersion, jobsFor, jobById
 import { productionExecutors, authorizedExecutor, validateArtifacts } from './executors.mjs';
 import { withUnrealExecutors } from './unreal-executors.mjs';
 import { ExternalCoordinator } from './external-coordinator.mjs';
+import { AssetRegistry } from '../state/asset-registry.mjs';
 
 const reject = (code, message) => { throw new MemoryError(code, message); };
 const revision = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
@@ -22,12 +23,13 @@ export class ProductionStore {
     this.memory = memory;
     this.db = memory.db;
     if (unreal && unreal.project.workspace !== memory.grant.workspace) reject('UNAUTHORIZED', 'Memory and Unreal roots must match');
+    if (unreal?.project.schemaVersion >= 3 && unreal.assetRegistry?.memory !== memory) unreal.assetRegistry = new AssetRegistry(unreal, memory);
     this.executors = withUnrealExecutors(executors, unreal);
     this.external = new ExternalCoordinator(this, unreal, { afterEditorCommit });
     const writable = !memory.readOnly && (memory.grant.allowProposals || memory.grant.allowJobs);
     const hasSchema = () => Boolean(this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='production_meta'").get());
     const checkSchema = () => {
-      if (![1, 2].includes(schemaVersion(this.db))) {
+      if (![1, 2, 3].includes(schemaVersion(this.db))) {
         reject('UNSUPPORTED_SCHEMA', 'Production journal version is not supported');
       }
     };
@@ -55,6 +57,9 @@ export class ProductionStore {
     const { projectId, proposalId, planId, expectedPlanRevision, bibleRevision, reason, plan } = planRequest.parse(raw);
     const document = JSON.stringify(plan);
     if (Buffer.byteLength(document) > 2 * 1024 * 1024) reject('SIZE_LIMIT', 'Production plan exceeds document size limit');
+    // Reconcile previously accepted heads before recording a new proposal for
+    // a changed editor revision. Busy sessions still cannot execute the plan.
+    if (plan.tasks.some(task => task.external)) this.external.synchronize();
     return this.write(projectId, () => {
       const existing = this.db.prepare('SELECT * FROM production_proposals WHERE id=?').get(proposalId);
       if (existing) {
@@ -101,7 +106,7 @@ export class ProductionStore {
       executors: [...this.executors].map(([executor, value]) => ({ executor, requiredCapabilities: value.capabilities,
         authorizationScopes: value.scopes, artifactKinds: value.artifactKinds ?? null, artifactCount: value.artifactCount ?? null,
         ...(value.external ? { available: Boolean(externalProject && ['read', 'execute',
-          ...(executor === 'unreal.inspect' ? [] : ['write'])].every(permission => externalProject.permissions.includes(permission))) } : {}) })) };
+          ...(value.scopes.includes('unreal.write') ? ['write'] : [])].every(permission => externalProject.permissions.includes(permission))) } : {}) })) };
   }
 
   proposal(projectId, id) {
@@ -136,7 +141,7 @@ export class ProductionStore {
         const plan = productionPlanSchema.parse(JSON.parse(proposal.document));
         if (plan.tasks.some(task => task.external)) {
           this.external.validatePlan(plan);
-          enableExternalSchema(this.db);
+          enableExternalSchema(this.db, plan.tasks.some(task => task.external?.schemaVersion === 2) ? 3 : 2);
         }
         this.db.prepare('INSERT INTO production_versions VALUES (?,?,?,?,?,?,?)').run(proposal.plan_id, next,
           proposal.bible_revision, proposal.document, proposal.id, proposal.reason, timestamp());
@@ -452,6 +457,8 @@ export class ProductionStore {
         if (!error && this.external.enabled() && this.external.dependsOnExternal(current)) {
           try {
             const checkpoint = JSON.parse(this.db.prepare('SELECT checkpoint FROM production_attempts WHERE id=?').get(claim.attemptId).checkpoint);
+            this.external.unreal.verifiedState();
+            this.external.verifyAssetLineage(current);
             if (JSON.stringify(this.external.dependencyArtifacts(current, task)) !== JSON.stringify(checkpoint.dependencyArtifacts)) error = 'DEPENDENCY_CHANGED';
           } catch { error = 'DEPENDENCY_CHANGED'; }
         }
@@ -472,6 +479,7 @@ export class ProductionStore {
               this.memory.authorizeJobs(input.projectId);
               if (this.external.pending()) reject('RECOVERY_REQUIRED', 'External operation needs reconciliation');
               this.external.reconcileHeads(state.inventory);
+              this.external.reconcileAssets();
             });
             accept();
           }));

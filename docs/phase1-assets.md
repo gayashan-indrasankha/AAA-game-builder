@@ -1,5 +1,7 @@
 # Phase 1 — authorized project-local static mesh registry
 
+The continuation of this checkpoint is documented in [durable asset-aware production](phase1-asset-production.md), including the approved production task contract, dependency reconciliation and external attempt lifecycle.
+
 This development checkpoint begins the asset pipeline after the verified v0.1.3 durable production executors. It implements the owner-local registration and direct editor placement slice. The current supported asset source is an existing project-local single-file Unreal static mesh package under `/Game/AAAAssets`, with single-file local Material dependencies and a limited allowlist of pinned native engine script module references. No source-file import, texture dependency capability, external asset loading, skeletal meshes or Blender operation is enabled.
 
 ## Owner authorization and resource identity
@@ -25,7 +27,7 @@ The existing strict `unreal_apply` schema now supports `place_static_mesh` with 
 
 Direct asset-scoped placement requires the coordinated grant and same-root writable memory binding. It revalidates registered object/material package digests and Bible provenance under the editor project/grant and memory publication fences. Receipts include the scoped registry record and dependency digests. Asset packages are read-only dependencies; only the designated map packages are changed. Existing per-package publication manifests, operation IDs, cancellation/idle process checks, recovery and byte-exact rollback are retained. Restoring maps with registered actors checks their approved asset references again. Rollback removes only matching newly created map packages or restores verified map bytes, preserving shared mesh and material packages.
 
-The existing plan-bound executors remain available for the previously verified primitive scope. Asset-scoped production tasks intentionally fail closed until the full approved asset dependency contract, resource-head invalidation and adapter-specific recovery are implemented and tested. In particular, standalone registry status does not establish production-ready status or safe cross-plan reuse. Final v0.1.4 packaging and installed-host asset production tests remain pending.
+At this direct-registry checkpoint, the existing plan-bound executors covered the primitive scope. The subsequent [asset-aware production milestone](phase1-asset-production.md) extends those contracts and records the current validation and packaging gates. Standalone registry status alone does not establish production-ready status or safe cross-plan reuse.
 
 ## Actual observed validation
 
@@ -46,6 +48,6 @@ Observed on installed UE 5.9.0:
 - Existing memory and pure-local production integration suites passed after the asset bridge changes. The remaining full external executor, asset-aware dependency cascade, cancellation/crash/acknowledgement recovery for production jobs, new package reproducibility and actual installed Codex/Claude asset workflow acceptance must be completed in the next session.
 - Explicit schema-3 upgrade on the disposable registered fixture passed. The v0.1.3 packaged runtime refused the upgraded grant; the current runtime retained both registered identities, all four existing coordinated production capability descriptors, and successfully reopened the two maps containing three registered actors.
 
-## Exact next task
+## Continuation from the direct registry checkpoint
 
 Introduce the plan-bound static mesh placement and asset inspection executor contracts, binding the registered asset/version, exact record digest and file-backed dependency fingerprints to approved task inputs, accepted dependency evidence and the existing synchronous publication/recovery fence. Extend production resource heads/revalidation to asset graphs, including dependent invalidation on provenance/registration change, missing/modified asset or material and relevant map rollback, while preserving unrelated accepted work. Test actual job commit/ack loss, cancellation/revocation, conflict and partial recovery with the registered mesh fixture. Add explicit owner-authorized asset version evolution and validated texture/import support only after corresponding tests. Build and install the next versioned packages in both hosts after this gate. Blender and structured quality validation remain future milestones.

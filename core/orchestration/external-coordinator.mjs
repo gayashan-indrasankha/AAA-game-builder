@@ -5,9 +5,10 @@ import { topologicalTasks } from '../schemas/production-plan.mjs';
 import { MemoryError } from '../state/game-memory.mjs';
 import { schemaVersion, externalAttempt, jobsFor, jobById, transition, finishAttempt, digest } from '../state/production-journal.mjs';
 import { validateArtifacts, authorizedExecutor } from './executors.mjs';
-import { equalInventory } from '../state/unreal-inventory.mjs';
+import { changedResources, equalInventory } from '../state/unreal-inventory.mjs';
 import { assertEditorIdle } from '../../bridges/unreal/production-editor.mjs';
 import { UnrealProject } from '../state/unreal-project.mjs';
+import { AssetRegistry } from '../state/asset-registry.mjs';
 import { withUnrealExecutors } from './unreal-executors.mjs';
 
 const reject = (code, message) => { throw new MemoryError(code, message); };
@@ -15,6 +16,8 @@ const json = JSON.stringify;
 const parse = JSON.parse;
 const required = task => ['read', 'execute', ...(task.external.operation.kind === 'apply' ? ['write'] : [])];
 const resources = task => task.external.levelIds.map(levelFile).sort();
+const assetPins = task => task.external?.assets ?? [];
+const sortedPins = pins => [...pins].sort((a, b) => a.assetId.localeCompare(b.assetId));
 
 export class ExternalCoordinator {
   constructor(store, unreal, { afterEditorCommit } = {}) {
@@ -25,7 +28,7 @@ export class ExternalCoordinator {
     this.afterEditorCommit = afterEditorCommit;
   }
 
-  enabled() { return this.store.available && schemaVersion(this.db) === 2; }
+  enabled() { return this.store.available && schemaVersion(this.db) >= 2; }
   validatePlan(plan) {
     const tasks = plan.tasks.filter(task => task.external);
     if (!tasks.length) return;
@@ -34,17 +37,22 @@ export class ExternalCoordinator {
     const editor = this.unreal ?? new UnrealProject(join(this.memory.grant.workspace, '.aaa-unreal', 'grant.json'), { readOnly: true });
     try {
       if (editor.project.schemaVersion < 2) reject('COORDINATION_UPGRADE_REQUIRED', 'Local owner must enable the versioned Unreal production grant');
+      if (editor.project.schemaVersion >= 3 && !editor.assetRegistry) editor.assetRegistry = new AssetRegistry(editor, this.memory);
       const registry = withUnrealExecutors(this.store.executors, editor);
       editor.authorize(editor.project.id, 'read');
-      for (const task of tasks) if (task.external.workspace !== this.memory.grant.workspace
-          || task.external.unrealProjectId !== editor.project.id || !authorizedExecutor(registry, task)) {
-        reject('UNAUTHORIZED', 'External task must bind the registered project and exact executor contract');
+      for (const task of tasks) {
+        if (task.external.workspace !== this.memory.grant.workspace || task.external.unrealProjectId !== editor.project.id
+          || !authorizedExecutor(registry, task) || (task.external.schemaVersion === 2 && !editor.assetRegistry)) {
+          reject('UNAUTHORIZED', 'External task must bind the registered project and exact executor contract');
+        }
+        if (assetPins(task).length) editor.assetRegistry.verifyBindings(editor.project.id, assetPins(task));
       }
     } finally { if (!this.unreal) editor.close(); }
   }
   matches(task) {
     return Boolean(this.unreal?.project.schemaVersion >= 2 && task.external && task.external.workspace === this.memory.grant.workspace
-      && task.external.workspace === this.unreal.project.workspace && task.external.unrealProjectId === this.unreal.project.id);
+      && task.external.workspace === this.unreal.project.workspace && task.external.unrealProjectId === this.unreal.project.id
+      && (task.external.schemaVersion === 1 || (this.unreal.project.schemaVersion >= 3 && this.unreal.assetRegistry)));
   }
   ancestors(job) {
     const byTask = new Map(jobsFor(this.db, job.plan_id, job.plan_revision).map(row => [row.task_id, row]));
@@ -63,6 +71,45 @@ export class ExternalCoordinator {
   matchesLineage(job) {
     const tasks = [this.store.task(job), ...[...this.ancestors(job)].map(id => this.store.task(jobById(this.db, id)))];
     return tasks.filter(task => task.external).every(task => this.matches(task));
+  }
+  verifyAssetLineage(job) {
+    const lineage = [job, ...[...this.ancestors(job)].map(id => jobById(this.db, id))];
+    const tasks = lineage.map(item => this.store.task(item));
+    const pins = tasks.flatMap(assetPins);
+    if (pins.length) {
+      if (!this.unreal?.assetRegistry) reject('UNAUTHORIZED', 'Asset lineage requires its same-root registry');
+      this.unreal.assetRegistry.verifyBindings(this.unreal.project.id, [...new Map(pins.map(pin => [json(pin), pin])).values()]);
+      for (const [index, item] of lineage.entries()) this.verifyAcceptedAssetEvidence(item, tasks[index]);
+    }
+  }
+  verifyAcceptedAssetEvidence(job, task) {
+    if (!assetPins(task).length || job.status !== 'succeeded') return;
+    const artifacts = this.db.prepare('SELECT * FROM production_artifacts WHERE job_id=?').all(job.id);
+    const artifact = artifacts[0];
+    const link = artifact && externalAttempt(this.db, artifact.attempt_id);
+    if (artifacts.length !== 1 || !link || link.status !== 'accepted' || link.job_id !== job.id) reject('ASSET_EVIDENCE_CHANGED', 'Accepted asset attempt is unavailable');
+    const payload = parse(artifact.payload), binding = parse(link.binding);
+    const attempt = this.db.prepare('SELECT * FROM production_attempts WHERE id=?').get(link.attempt_id);
+    const validation = attempt?.evidence && parse(attempt.evidence);
+    const checkpoint = attempt?.checkpoint && parse(attempt.checkpoint);
+    if (artifact.artifact_id !== task.expectedArtifacts[0].id || artifact.kind !== 'unreal_receipt' || artifact.source_job_id !== job.id || digest(payload) !== artifact.digest
+      || attempt?.status !== 'succeeded' || attempt.job_id !== job.id || validation?.passed !== true
+      || json(validation.acceptedArtifactDigests) !== json([artifact.digest]) || validation.externalOperationId !== link.operation_id
+      || json(checkpoint?.external) !== link.binding || binding.jobId !== job.id || binding.attemptId !== link.attempt_id || binding.operationId !== link.operation_id
+      || binding.memoryProjectId !== this.memory.grant.projectId || binding.planId !== job.plan_id || binding.planRevision !== job.plan_revision
+      || binding.taskId !== job.task_id || binding.inputHash !== job.input_hash
+      || binding.taskDigest !== digest(task) || json(binding.external) !== json(task.external)
+      || payload.operationId !== link.operation_id || payload.planRevision !== binding.planRevision || payload.bibleRevision !== binding.bibleRevision
+      || payload.editorRevision !== payload.receipt.revision || payload.checkpointId !== (payload.receipt.checkpointId ?? null)
+      || payload.unrealProjectId !== task.external.unrealProjectId
+      || json(payload.receipt) !== link.receipt || json(payload.assetDependencies) !== json(assetPins(task))
+      || json(sortedPins(payload.receipt.registeredAssets ?? [])) !== json(sortedPins(assetPins(task)))) {
+      reject('ASSET_EVIDENCE_CHANGED', 'Accepted asset evidence differs from its approved contract or attempt receipt');
+    }
+    if (task.external.operation.kind === 'apply') {
+      const editor = this.unreal.db.prepare('SELECT status,result FROM operations WHERE id=?').get(link.operation_id);
+      if (editor?.status !== 'committed' || editor.result !== link.receipt) reject('ASSET_EVIDENCE_CHANGED', 'Accepted asset mutation lacks its committed editor receipt');
+    }
   }
   pending(except = null) {
     if (!this.enabled()) return false;
@@ -83,25 +130,60 @@ export class ExternalCoordinator {
   // Preserve explicitly ordered writer ancestry and descendants. A divergent
   // observation/consumer of a superseded map digest needs a new approval.
   invalidateResources(changed, writer = null) {
+    this.invalidateTasks(task => task.external?.unrealProjectId === this.unreal.project.id && resources(task).some(name => changed.has(name)),
+      'EDITOR_RESOURCE_CHANGED', writer, changed);
+  }
+  // Shared asset packages are read-only dependencies with no writer ancestry
+  // exemption. Each immutable approved task retains its own complete pins.
+  reconcileAssets() {
+    if (!this.unreal.assetRegistry) return;
+    this.unreal.assetRegistry.authorize(this.unreal.project.id, 'read');
+    const verified = new Map();
+    this.invalidateTasks((task, job) => {
+      if (!this.matches(task)) return false;
+      try { this.verifyAcceptedAssetEvidence(job, task); } catch { return true; }
+      return assetPins(task).some(pin => {
+        const key = json(pin);
+        if (!verified.has(key)) {
+          try { this.unreal.assetRegistry.verifyBindings(this.unreal.project.id, [pin]); verified.set(key, true); }
+          catch { verified.set(key, false); }
+        }
+        return !verified.get(key);
+      });
+    }, 'ASSET_DEPENDENCY_CHANGED');
+  }
+  invalidateTasks(matches, reason, writer = null, changed = new Set()) {
     const protectedJobs = writer ? this.ancestors(writer) : new Set();
     if (writer) protectedJobs.add(writer.id);
     for (const version of this.db.prepare('SELECT * FROM production_versions').all()) {
       const plan = parse(version.document);
       const byTask = new Map(jobsFor(this.db, version.plan_id, version.revision).map(job => [job.task_id, job]));
+      const contracts = new Map(plan.tasks.map(task => [task.id, task]));
       const affected = new Set();
       const descendants = new Set();
+      const superseded = new Set();
       for (const task of topologicalTasks(plan.tasks)) {
         const job = byTask.get(task.id);
         if (job.id === writer?.id || task.dependsOnTaskIds.some(id => descendants.has(id))) descendants.add(task.id);
-        if ((task.external?.unrealProjectId === this.unreal.project.id && resources(task).some(name => changed.has(name)))
-            || task.dependsOnTaskIds.some(id => affected.has(id))) {
+        const hit = matches(task, job);
+        const consumesSuperseded = task.dependsOnTaskIds.some(id => {
+          if (!superseded.has(id)) return false;
+          const producer = contracts.get(id);
+          // An external branch on another map from the same multi-map
+          // producer retains that unaffected resource. Unscoped consumers
+          // or explicit consumers of a superseded-only map do not.
+          return !task.external || !producer.external || !resources(task).some(name =>
+            !changed.has(name) && resources(producer).includes(name));
+        });
+        if (job.id !== writer?.id && protectedJobs.has(job.id) && (hit || consumesSuperseded)) superseded.add(task.id);
+        if (((hit || consumesSuperseded) && !protectedJobs.has(job.id) && !descendants.has(task.id)) || task.dependsOnTaskIds.some(id => affected.has(id))) {
           affected.add(task.id);
-          if (protectedJobs.has(job.id) || descendants.has(task.id) || ['cancelled', 'invalidated'].includes(job.status)) continue;
+          if (['cancelled', 'invalidated'].includes(job.status)) continue;
           if (job.active_attempt && externalAttempt(this.db, job.active_attempt)) {
-            transition(this.db, job, 'reconciling', 'EDITOR_RESOURCE_CHANGED');
+            transition(this.db, job, 'reconciling', reason);
           } else {
-            transition(this.db, job, 'invalidated', 'EDITOR_RESOURCE_CHANGED');
-            if (job.active_attempt) finishAttempt(this.db, job, 'interrupted', 'EDITOR_RESOURCE_CHANGED');
+            transition(this.db, job, 'invalidated', reason);
+            if (job.active_attempt) finishAttempt(this.db, job, 'interrupted', reason);
           }
         }
       }
@@ -121,11 +203,13 @@ export class ExternalCoordinator {
       return this.unreal.lockedSync(() => this.unreal.grantFence(() => {
         this.unreal.authorize(this.unreal.project.id, 'read');
         if (this.unreal.pending()) return false;
+        assertEditorIdle();
         const observed = this.unreal.observe();
         const reconciled = this.memory.transaction(() => {
           this.memory.authorizeJobs(this.memory.grant.projectId);
           if (this.pending()) return false;
           this.reconcileHeads(observed);
+          this.reconcileAssets();
           return true;
         });
         return reconciled && equalInventory(observed, parse(this.unreal.state().inventory));
@@ -153,7 +237,7 @@ export class ExternalCoordinator {
       .run(attemptId, job.id, binding.operationId, json(binding), 'pending');
     return binding;
   }
-  assertFence(job, task, binding, { recovery = false } = {}) {
+  assertFence(job, task, binding, { recovery = false, verifyAssets = true } = {}) {
     const current = this.store.requireJob(job.id);
     const link = externalAttempt(this.db, binding.attemptId);
     if (!link || link.status !== 'pending' || link.binding !== json(binding) || current.active_attempt !== binding.attemptId
@@ -175,6 +259,7 @@ export class ExternalCoordinator {
       reject('DEPENDENCY_CHANGED', 'Approved dependency artifacts changed');
     }
     if (this.pending(binding.attemptId)) reject('RECOVERY_REQUIRED', 'Another external attempt remains unresolved');
+    if (verifyAssets) this.verifyAssetLineage(job);
     return current;
   }
   validateHeads(job, task, observed) {
@@ -192,6 +277,13 @@ export class ExternalCoordinator {
     const payload = { bibleRevision: binding.bibleRevision, planRevision: binding.planRevision,
       editorRevision: receipt.revision, unrealProjectId: task.external.unrealProjectId, operationId: binding.operationId,
       checkpointId: receipt.checkpointId ?? null, resourceDigests: fingerprints, receipt };
+    if (assetPins(task).length) {
+      if (json(sortedPins(receipt.registeredAssets ?? [])) !== json(sortedPins(assetPins(task))) ||
+        assetPins(task).some(pin => pin.dependencies.some(dep => dep.resource && inventory['Content/' + dep.resource.file] !== dep.resource.digest))) {
+        reject('ASSET_INTEGRITY', 'Receipt or inventory differs from approved asset dependency graph');
+      }
+      payload.assetDependencies = assetPins(task);
+    }
     const checked = validateArtifacts(task, [{ id: task.expectedArtifacts[0].id, kind: 'unreal_receipt', payload }]);
     if (!checked.passed) reject('VALIDATION_FAILED', 'Approved artifact criteria rejected the prospective editor result');
     return checked;
@@ -229,20 +321,23 @@ export class ExternalCoordinator {
   async run(job, task, binding) {
     const controller = new AbortController();
     const check = () => {
-      try { this.assertFence(job, task, binding); } catch { controller.abort(); }
+      try { this.assertFence(job, task, binding, { verifyAssets: false }); } catch { controller.abort(); }
     };
     const poll = setInterval(check, 100);
     const timer = setTimeout(() => controller.abort(), Math.max(0, binding.deadline - Date.now()));
     try {
       this.assertFence(job, task, binding);
-      if (task.external.operation.kind === 'inspect') {
-        await this.unreal.inspect(task.external.unrealProjectId, task.external.levelIds, { signal: controller.signal,
+      if (task.external.operation.kind !== 'apply') {
+        const options = { signal: controller.signal, binding,
           expectedRevision: task.external.expectedEditorRevision, operationId: binding.operationId,
           beforeStart: () => { this.assertFence(job, task, binding); this.validateHeads(job, task, this.unreal.observe()); },
           accept: (receipt, inventory) => this.memory.transaction(() => {
             this.assertFence(job, task, binding); this.validateHeads(job, task, inventory);
             this.accept(job, task, binding, this.output(task, binding, receipt, inventory), receipt);
-          }) });
+          }) };
+        if (task.external.operation.kind === 'inspect_assets') {
+          await this.unreal.assetRegistry.inspectProduction(task.external.unrealProjectId, assetPins(task), options);
+        } else await this.unreal.inspect(task.external.unrealProjectId, task.external.levelIds, options);
       } else {
         await this.unreal.apply(this.request(task, binding), { signal: controller.signal, binding,
           beforeStart: () => { this.assertFence(job, task, binding); this.validateHeads(job, task, this.unreal.observe()); },
@@ -254,6 +349,7 @@ export class ExternalCoordinator {
             this.afterEditorCommit?.(receipt);
             if (json(receipt) !== json(prospective)) reject('RECOVERY_REQUIRED', 'Committed receipt differs from verified candidate');
             this.assertFence(job, task, binding);
+            if (!equalInventory(this.unreal.observe(), candidate)) reject('RECOVERY_REQUIRED', 'Committed inventory changed before acceptance');
             this.accept(job, task, binding, checked, receipt);
             return receipt;
           }) });
@@ -320,14 +416,28 @@ export class ExternalCoordinator {
           let checked;
           try {
             this.assertFence(job, task, binding, { recovery: true });
+            const before = parse(row.before_inventory), after = parse(row.after_inventory);
+            const evidence = parse(row.evidence);
+            const afterLevels = parse(row.after_levels);
+            const delta = changedResources(before, after).map(name => ({ name, before: before[name] ?? null, after: after[name] ?? null }));
             if (row.request !== json({ ...this.request(task, binding), productionBinding: binding })
                 || receipt.operationId !== binding.operationId || receipt.projectId !== task.external.unrealProjectId
                 || receipt.revision !== task.external.expectedEditorRevision + 1
+                || row.expected !== task.external.expectedEditorRevision
+                || json(receipt) !== json({ projectId: receipt.projectId, operationId: binding.operationId,
+                  revision: receipt.revision, checkpointId: row.checkpoint, replayed: false, ...evidence })
+                || json(evidence.resources) !== json(delta) || delta.some(item => !resources(task).includes(item.name))
+                || evidence.levels.length !== task.external.levelIds.length || task.external.levelIds.some(id =>
+                  json(evidence.levels.find(level => level.levelId === id)) !== json(afterLevels[id]))
+                || row.after_levels !== state.levels
                 || state.revision !== receipt.revision || this.unreal.pending()
-                || !equalInventory(observed, parse(row.after_inventory)) || !equalInventory(observed, parse(state.inventory))) {
+                || !equalInventory(observed, after) || !equalInventory(observed, parse(state.inventory))) {
               reject('RECOVERY_CONFLICT', 'Committed receipt or live inventory cannot be verified');
             }
-            this.validateHeads(job, task, parse(row.before_inventory));
+            const prior = parse(row.before_levels);
+            this.unreal.assetScope(task.external.unrealProjectId, task.external.levelIds.map(id => prior[id]).filter(Boolean),
+              task.external.operation.changes, task.external);
+            this.validateHeads(job, task, before);
             checked = this.output(task, binding, receipt, observed);
           } catch {
             // Never accept or replay a committed effect whose authorization or
@@ -337,6 +447,7 @@ export class ExternalCoordinator {
             this.db.prepare("UPDATE production_external_attempts SET status='invalidated',receipt=? WHERE attempt_id=?").run(json(receipt), attemptId);
             finishAttempt(this.db, this.store.requireJob(jobId), 'invalidated', 'COMMITTED_NOT_ACCEPTABLE');
             this.reconcileHeads(observed);
+            this.reconcileAssets();
             return result({ jobId, status: 'invalidated' });
           }
           this.accept(job, task, binding, checked, receipt);
@@ -356,6 +467,7 @@ export class ExternalCoordinator {
         this.db.prepare('UPDATE production_external_attempts SET status=? WHERE attempt_id=?').run(next, attemptId);
         finishAttempt(this.db, this.store.requireJob(jobId), next, 'EXTERNAL_ATTEMPT_NOT_COMMITTED');
         this.reconcileHeads(observed);
+        this.reconcileAssets();
         this.store.refresh(job.plan_id, job.plan_revision);
         return result({ jobId, status: next });
       });

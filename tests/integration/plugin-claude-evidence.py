@@ -37,6 +37,19 @@ def verify(log, fixture, external=False):
         payload = evidence["artifacts"][0]["payload"]
         assert payload["editorRevision"] == ids["expectedRevision"] and payload["resourceDigests"]
         assert payload["receipt"]["levels"][0]["levelId"] == ids["levelId"]
+        if ids.get("asset"):
+            registered, error = results["unreal_asset_read"][0]
+            assert not error and registered["recordDigest"] == ids["asset"]["recordDigest"]
+            assert payload["assetDependencies"] == [ids["asset"]]
+            actor = payload["receipt"]["levels"][0]["actors"][0]
+            assert actor["actorId"] == ids["actorId"] and actor["assetId"] == ids["asset"]["assetId"]
+            producer = next(data for data, error in results["production_job_evidence"]
+                            if not error and data["job"]["id"] == ids["createJobId"])
+            assert producer["job"]["status"] == "succeeded"
+            prior = producer["artifacts"][0]["payload"]
+            assert prior["assetDependencies"] == payload["assetDependencies"]
+            assert prior["resourceDigests"] == payload["resourceDigests"]
+            assert prior["receipt"]["levels"][0]["actors"] == payload["receipt"]["levels"][0]["actors"]
         assert evidence["externalAttempts"][0]["operation_id"] == run["operationId"]
         print("PASS: actual installed Claude plugin executed dependent Unreal reopen and accepted shared editor revision")
         return

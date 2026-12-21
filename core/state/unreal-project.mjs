@@ -7,6 +7,7 @@ import { BridgeError } from './phase0-project.mjs';
 import { confined } from './confined-path.mjs';
 import { assertEditorIdle, runProductionEditor } from '../../bridges/unreal/production-editor.mjs';
 import { applyRequest, rollbackRequest, unrealId, levelFile, levelPath } from '../schemas/unreal-operation.mjs';
+import { bindingForAsset } from '../schemas/asset-registry.mjs';
 import { inventory, equalInventory, changedResources, copySnapshot, publishResource, fileDigest } from './unreal-inventory.mjs';
 
 const reject = (code, message) => { throw new BridgeError(code, message); };
@@ -258,12 +259,15 @@ export class UnrealProject {
     try { return callback(); } finally { this.busy = false; this.lock.exec('ROLLBACK'); }
   }
   grantFence(callback) { return withGrantLock(this.project, callback); }
-  assetScope(projectId, levels, changes = [], production = false) {
-    if (!levels.some(level => level.actors.some(actor => actor.assetId)) && !changes.some(change => change.kind === 'place_static_mesh')) return [];
+  assetScope(projectId, levels, changes = [], production = null) {
+    const scoped = levels.some(level => level.actors.some(actor => actor.assetId)) || changes.some(change => change.kind === 'place_static_mesh');
+    if (!scoped && !production?.assets) return [];
     if (this.project.schemaVersion < 3) reject('ASSET_UPGRADE_REQUIRED', 'Local owner must enable the asset coordination grant');
-    if (production) reject('UNSUPPORTED_ASSET_EXECUTOR', 'Asset-scoped production dependency coordination is not enabled');
+    if (production && !production.assets) reject('ASSET_SCOPE_REQUIRED', 'Asset-bearing production requires an exact approved asset contract');
     if (!this.assetRegistry) reject('UNAUTHORIZED', 'Registered asset operations require the same-root memory binding');
-    return this.assetRegistry.resolveActors(projectId, levels, changes);
+    const records = this.assetRegistry.resolveActors(projectId, levels, changes);
+    if (production) this.assetRegistry.verifyScope(records, production.assets);
+    return records;
   }
   assetWorkerFields(records) {
     return records.length ? { registered_assets: records.map(record => ({ assetId: record.assetId, assetVersion: record.version,
@@ -317,7 +321,7 @@ export class UnrealProject {
           .run(pid, Date.now() + this.timeoutMs + 60_000, request.operation_id, this.ownerId);
       } : undefined });
   }
-  async inspect(projectId, levelIds = [], { signal, accept, expectedRevision, beforeStart, operationId } = {}) {
+  async inspect(projectId, levelIds = [], { signal, accept, expectedRevision, beforeStart, operationId, binding } = {}) {
     this.authorize(projectId, 'read', 'execute');
     return this.locked(async () => {
       beforeStart?.();
@@ -325,7 +329,7 @@ export class UnrealProject {
       if (expectedRevision !== undefined && state.revision !== expectedRevision) reject('STALE_REVISION', 'Project revision changed');
       const prior = parse(state.levels);
       if (levelIds.some(id => !prior[id])) reject('UNKNOWN_RESOURCE', 'Level is not builder managed');
-      const records = this.assetScope(projectId, levelIds.map(id => prior[id]), [], Boolean(accept));
+      const records = this.assetScope(projectId, levelIds.map(id => prior[id]), [], accept ? binding?.external ?? {} : null);
       const id = operationId ?? randomUUID(), directory = this.directory(id);
       mkdirSync(directory);
       const stage = await this.stage(state, directory);
@@ -341,9 +345,11 @@ export class UnrealProject {
         }
       }
       const result = { ...this.describe(projectId), assets: report.assets, levels: report.levels };
+      if (records.length) result.registeredAssets = records.map(bindingForAsset);
       if (accept) return this.grantFence(() => {
         signal?.throwIfAborted();
         this.authorize(projectId, 'read', 'execute');
+        if (!equalInventory(this.observe(), parse(state.inventory))) reject('EXTERNAL_CHANGE', 'Live inventory changed before acceptance');
         return accept(result, parse(state.inventory));
       });
       return result;
@@ -370,7 +376,7 @@ export class UnrealProject {
       if (state.revision !== request.expectedRevision) reject('STALE_REVISION', 'Project revision changed');
       const before = parse(state.inventory), prior = parse(state.levels);
       const ids = [...new Set(request.changes.map(change => change.levelId))].sort();
-      const records = this.assetScope(request.projectId, ids.map(id => prior[id]).filter(Boolean), request.changes, Boolean(binding));
+      const records = this.assetScope(request.projectId, ids.map(id => prior[id]).filter(Boolean), request.changes, binding?.external ?? null);
       const expected = expectedLevels(prior, request.changes, records);
       for (const change of request.changes) if (change.kind === 'create_level' && before[levelFile(change.levelId)]) {
         reject('RESOURCE_EXISTS', 'Unmanaged package already occupies the target');
@@ -413,8 +419,7 @@ export class UnrealProject {
         this.authorize(request.projectId, 'read', 'write', 'execute');
         const evidence = { engineVersion: reopened.engine_version,
           levels: reopened.levels, resources: delta.map(name => ({ name, before: before[name] ?? null, after: candidate[name] ?? null })) };
-        if (records.length) evidence.registeredAssets = records.map(record => ({ assetId: record.assetId, version: record.version,
-          recordDigest: record.recordDigest, dependencies: record.dependencies }));
+        if (records.length) evidence.registeredAssets = records.map(bindingForAsset);
         return this.grantFence(() => {
           controller.signal.throwIfAborted();
           this.authorize(request.projectId, 'read', 'write', 'execute');

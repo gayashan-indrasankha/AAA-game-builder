@@ -55,7 +55,9 @@ Do not add dummy modules merely to make this tree look complete. Create each imp
 - [x] First generalized editor slice for explicitly authorized content-only projects, managed nonpartitioned maps and engine cubes. Verified real creation, edit/reopen, byte-exact multi-package checkpoints, local recovery, cancellation and rollback.
 - [x] First durable plan-bound Unreal production scope: managed level creation, cube placement, transform update and actual inspection. Verified external attempt identity, publication fencing, cancellation, stale approval and grant refusal, real interruption and lost-ack recovery, scoped dependency invalidation, and cross-host installed plugin execution.
 - [x] First authorized local asset registry and direct static mesh placement slice with stable owner-approved Bible identity, local material dependencies and real map placement/rollback evidence.
-- [ ] Integrate plan-bound registered asset placement and inspection, asset-version and dependency-fingerprint revalidation/invalidation, durable external attempt recovery and actual installed-host package validation. Extend supported asset registration/version/import contracts after proof.
+- [x] Implement plan-bound registered asset placement, transformation and inspection with immutable dependency pins, live fingerprint invalidation and durable recovery. Actual asset-aware job, material drift and interruption tests exercised the initial scope.
+- [ ] Complete reproducible v0.1.4 package builds and installed-host acceptance for the asset-aware production milestone. Final source regressions passed.
+- [ ] Extend supported owner-approved asset version evolution and validated import contracts after the installed-host gate.
 - [ ] Implement asset and Blender capability adapters and structured quality validation relevant to this core gate.
 
 See [initial Phase 1 core](phase1-core.md), [production planning](phase1-production.md), [plugin packaging](phase1-packaging.md), [authorized Unreal operations](phase1-unreal.md) and [durable external production](phase1-external-production.md) for actual evidence, commands and scope.

@@ -57,8 +57,18 @@ try {
   local.acceptanceCriteria.push({ id: id(), description: 'Snapshot exists', check: 'artifact_present', artifactId: local.expectedArtifacts[0].id });
   const placed = external('unreal.place_cube', revision + 1, [level], [{ kind: 'place_cube', levelId: level, actorId: actor,
     transform: { position: [30, 40, 50], rotation: [0, 0, 0], scale: [1, 1, 1] } }], [created]);
-  const branch = approve([created, inspected, local, placed]);
-  for (const task of [created, inspected, local]) {
+  const writerInput = external('unreal.inspect', revision + 1, [level], null, [created]);
+  placed.dependsOnTaskIds = [writerInput.id];
+  const sideConsumer = { ...structuredClone(local), id: id(), dependsOnTaskIds: [writerInput.id],
+    expectedArtifacts: [{ id: id(), kind: 'canon_snapshot', description: 'Side observation evidence' }], acceptanceCriteria: [] };
+  sideConsumer.acceptanceCriteria.push({ id: id(), description: 'Snapshot exists', check: 'artifact_present', artifactId: sideConsumer.expectedArtifacts[0].id });
+  const joined = { ...structuredClone(local), id: id(), dependsOnTaskIds: [local.id, placed.id],
+    expectedArtifacts: [{ id: id(), kind: 'canon_snapshot', description: 'Joined evidence' }], acceptanceCriteria: [] };
+  joined.acceptanceCriteria.push({ id: id(), description: 'Snapshot exists', check: 'artifact_present', artifactId: joined.expectedArtifacts[0].id });
+  joined.dependsOnTaskIds.push(sideConsumer.id);
+  const tasks = [created, inspected, local, writerInput, sideConsumer, placed, joined];
+  const branch = approve(tasks);
+  for (const task of [created, inspected, local, writerInput, sideConsumer]) {
     const job = jobs(branch).find(row => row.task_id === task.id);
     store.queue({ projectId, jobId: job.id, requestId: id() });
     assert.equal((await run(branch)).status, 'succeeded');
@@ -69,8 +79,10 @@ try {
   const states = new Map(jobs(branch).map(job => [job.task_id, job.status]));
   assert.equal(states.get(created.id), 'succeeded'); assert.equal(states.get(placed.id), 'succeeded');
   assert.equal(states.get(inspected.id), 'invalidated'); assert.equal(states.get(local.id), 'invalidated');
+  assert.equal(states.get(writerInput.id), 'succeeded'); assert.equal(states.get(sideConsumer.id), 'invalidated');
+  assert.equal(states.get(joined.id), 'invalidated');
   console.log('PASS strict registered contract and actual approved divergent observation/consumer invalidation');
-  const replacement = approve([created, inspected, local, placed], branch.planId, 0);
+  const replacement = approve(tasks, branch.planId, 0);
   assert(jobs(replacement).every(job => job.status === 'approved' && job.reused_from === null));
   console.log('PASS external evidence and dependent artifacts cannot be reused across plan revisions');
   const baseline = unreal.observe(), currentRevision = unreal.state().revision;
