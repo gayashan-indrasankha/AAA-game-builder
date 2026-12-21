@@ -9,6 +9,7 @@ import { changedResources, equalInventory } from '../state/unreal-inventory.mjs'
 import { assertEditorIdle } from '../../bridges/unreal/production-editor.mjs';
 import { UnrealProject } from '../state/unreal-project.mjs';
 import { AssetRegistry } from '../state/asset-registry.mjs';
+import { compareAssetVersions } from '../schemas/asset-registry.mjs';
 import { withUnrealExecutors } from './unreal-executors.mjs';
 
 const reject = (code, message) => { throw new MemoryError(code, message); };
@@ -17,7 +18,7 @@ const parse = JSON.parse;
 const required = task => ['read', 'execute', ...(task.external.operation.kind === 'apply' ? ['write'] : [])];
 const resources = task => task.external.levelIds.map(levelFile).sort();
 const assetPins = task => task.external?.assets ?? [];
-const sortedPins = pins => [...pins].sort((a, b) => a.assetId.localeCompare(b.assetId));
+const sortedPins = pins => [...pins].sort(compareAssetVersions);
 
 export class ExternalCoordinator {
   constructor(store, unreal, { afterEditorCommit } = {}) {
@@ -45,7 +46,10 @@ export class ExternalCoordinator {
           || !authorizedExecutor(registry, task) || (task.external.schemaVersion === 2 && !editor.assetRegistry)) {
           reject('UNAUTHORIZED', 'External task must bind the registered project and exact executor contract');
         }
-        if (assetPins(task).length) editor.assetRegistry.verifyBindings(editor.project.id, assetPins(task));
+        if (assetPins(task).length) {
+          editor.assetRegistry.verifyBindings(editor.project.id, assetPins(task));
+          editor.assetRegistry.verifyPlacementVersions(task.external.operation.changes);
+        }
       }
     } finally { if (!this.unreal) editor.close(); }
   }
@@ -141,7 +145,12 @@ export class ExternalCoordinator {
     const verified = new Map();
     this.invalidateTasks((task, job) => {
       if (!this.matches(task)) return false;
-      try { this.verifyAcceptedAssetEvidence(job, task); } catch { return true; }
+      try {
+        this.verifyAcceptedAssetEvidence(job, task);
+        // Activated versions govern new placements. Accepted historical actors
+        // remain pinned to the exact versions already used in their maps.
+        if (job.status !== 'succeeded' && assetPins(task).length) this.unreal.assetRegistry.verifyPlacementVersions(task.external.operation.changes);
+      } catch { return true; }
       return assetPins(task).some(pin => {
         const key = json(pin);
         if (!verified.has(key)) {
@@ -259,7 +268,10 @@ export class ExternalCoordinator {
       reject('DEPENDENCY_CHANGED', 'Approved dependency artifacts changed');
     }
     if (this.pending(binding.attemptId)) reject('RECOVERY_REQUIRED', 'Another external attempt remains unresolved');
-    if (verifyAssets) this.verifyAssetLineage(job);
+    if (verifyAssets) {
+      this.verifyAssetLineage(job);
+      if (assetPins(task).length) this.unreal.assetRegistry.verifyPlacementVersions(task.external.operation.changes);
+    }
     return current;
   }
   validateHeads(job, task, observed) {

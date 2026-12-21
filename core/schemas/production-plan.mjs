@@ -42,13 +42,17 @@ export const externalContract = z.discriminatedUnion('schemaVersion', [legacyCon
     context.addIssue({ code: 'custom', message: 'Level scope must exactly match the operation' });
   }
   if (contract.schemaVersion === 2) {
-    const ids = contract.assets.map(asset => asset.assetId);
+    const ids = contract.assets.map(asset => asset.assetId + ':' + asset.version);
     if (new Set(ids).size !== ids.length || (contract.operation.kind === 'inspect_assets' && ids.length > 8)) {
-      context.addIssue({ code: 'custom', message: 'Asset scope must contain distinct registered identities' });
+      context.addIssue({ code: 'custom', message: 'Asset scope must contain distinct registered versions' });
     }
-    if (contract.operation.kind === 'apply' && contract.operation.changes.some(change => change.kind === 'place_static_mesh' &&
-      !contract.assets.some(asset => asset.assetId === change.assetId && asset.version === change.assetVersion))) {
-      context.addIssue({ code: 'custom', message: 'Every placement requires its exact registered asset binding' });
+    if (contract.operation.kind === 'apply' && contract.operation.changes.some(change => {
+      if (!['place_static_mesh', 'upgrade_static_mesh'].includes(change.kind)) return false;
+      const hasBinding = version => contract.assets.some(asset => asset.assetId === change.assetId && asset.version === version);
+      return !hasBinding(change.assetVersion) || (change.kind === 'upgrade_static_mesh' &&
+        (change.fromAssetVersion >= change.assetVersion || !hasBinding(change.fromAssetVersion)));
+    })) {
+      context.addIssue({ code: 'custom', message: 'Placement or upgrade requires exact registered version bindings' });
     }
   }
 });
@@ -57,7 +61,8 @@ export const externalNames = Object.freeze({
   inspect: 'unreal.inspect',
 });
 export const assetExternalNames = Object.freeze({ place_static_mesh: 'unreal.place_static_mesh',
-  set_transform: 'unreal.set_asset_transform', inspect: 'unreal.inspect_asset_level', inspect_assets: 'unreal.inspect_registered_assets' });
+  set_transform: 'unreal.set_asset_transform', inspect: 'unreal.inspect_asset_level', inspect_assets: 'unreal.inspect_registered_assets',
+  upgrade_static_mesh: 'unreal.upgrade_static_mesh' });
 export const isExternalTask = task => Boolean(task.external);
 export const taskSchema = z.strictObject({ id: stableId, title: label, description: text,
   requirementIds: ids.min(1), dependsOnTaskIds: ids, executor: name, requiredCapabilities: names,

@@ -29,7 +29,7 @@ export class ProductionStore {
     const writable = !memory.readOnly && (memory.grant.allowProposals || memory.grant.allowJobs);
     const hasSchema = () => Boolean(this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='production_meta'").get());
     const checkSchema = () => {
-      if (![1, 2, 3].includes(schemaVersion(this.db))) {
+      if (![1, 2, 3, 4].includes(schemaVersion(this.db))) {
         reject('UNSUPPORTED_SCHEMA', 'Production journal version is not supported');
       }
     };
@@ -141,7 +141,8 @@ export class ProductionStore {
         const plan = productionPlanSchema.parse(JSON.parse(proposal.document));
         if (plan.tasks.some(task => task.external)) {
           this.external.validatePlan(plan);
-          enableExternalSchema(this.db, plan.tasks.some(task => task.external?.schemaVersion === 2) ? 3 : 2);
+          const versionedAssets = plan.tasks.some(task => task.external?.assets?.some(asset => asset.version > 1));
+          enableExternalSchema(this.db, versionedAssets ? 4 : plan.tasks.some(task => task.external?.schemaVersion === 2) ? 3 : 2);
         }
         this.db.prepare('INSERT INTO production_versions VALUES (?,?,?,?,?,?,?)').run(proposal.plan_id, next,
           proposal.bible_revision, proposal.document, proposal.id, proposal.reason, timestamp());

@@ -57,7 +57,8 @@ Do not add dummy modules merely to make this tree look complete. Create each imp
 - [x] First authorized local asset registry and direct static mesh placement slice with stable owner-approved Bible identity, local material dependencies and real map placement/rollback evidence.
 - [x] Implement plan-bound registered asset placement, transformation and inspection with immutable dependency pins, live fingerprint invalidation and durable recovery. Actual asset-aware job, material drift and interruption tests exercised the initial scope.
 - [x] Complete reproducible v0.1.4 builds and actual installed Codex/Claude asset production, evidence continuity, rollback, reinstall and legacy compatibility acceptance. Final source regressions passed.
-- [ ] Extend supported owner-approved asset version evolution and validated import contracts after the installed-host gate.
+- [x] Implement owner-approved immutable asset version evolution for distinct trusted existing static mesh packages, exact-version production and explicit approved actor upgrade/rollback. Source acceptance evidence tracked in [asset evolution](phase1-asset-versions.md).
+- [ ] Establish and verify the narrow local source-file import contract, original source fixture, durable import/publication recovery and cross-host v0.1.5 package gate.
 - [ ] Implement asset and Blender capability adapters and structured quality validation relevant to this core gate.
 
 See [initial Phase 1 core](phase1-core.md), [production planning](phase1-production.md), [plugin packaging](phase1-packaging.md), [authorized Unreal operations](phase1-unreal.md) and [durable external production](phase1-external-production.md) for actual evidence, commands and scope.

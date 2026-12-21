@@ -35,6 +35,7 @@ The long-term goal is AAA-caliber game production, including consistent story an
 | [Durable Unreal production executors](docs/phase1-external-production.md) | Plan-bound editor jobs, transaction fences, durable recovery and dependency evidence |
 | [Authorized asset registry](docs/phase1-assets.md) | Owner provenance, local mesh fingerprints, direct placement and recovery checkpoint |
 | [Durable asset-aware production](docs/phase1-asset-production.md) | Approved asset contracts, shared dependency reconciliation, registered mesh production and verification |
+| [Immutable asset version evolution](docs/phase1-asset-versions.md) | Owner review and activation, historical versions, exact-version scene upgrade and migration |
 | [Cross-agent handoff and complete setup](docs/agent-handoff.md) | Setup, diagnostic inventory, Git workflow and reusable resume prompt |
 | [Adaptive engineering agents](docs/multi-agent-architecture.md) | Development roles, native Codex configuration and validation |
 | [Routing policy](docs/model-routing-policy.md) | Task classification, escalation, model availability and fallback |

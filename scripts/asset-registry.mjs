@@ -7,23 +7,41 @@ import { AssetRegistry } from '../core/state/asset-registry.mjs';
 const { positionals, values } = parseArgs({ allowPositionals: true, options: {
   'memory-grant': { type: 'string' }, 'unreal-grant': { type: 'string' }, asset: { type: 'string' },
   package: { type: 'string' }, 'expected-editor-revision': { type: 'string' }, 'expected-bible-revision': { type: 'string' },
-  approve: { type: 'boolean' },
+  approve: { type: 'boolean' }, version: { type: 'string' }, 'expected-active-version': { type: 'string' },
+  proposal: { type: 'string' }, 'proposal-digest': { type: 'string' }, 'record-digest': { type: 'string' },
 } });
 const [command] = positionals;
-if (positionals.length !== 1 || !values['memory-grant'] || !values['unreal-grant']) throw new Error('Choose register, list or read and supply both local grants');
-const memory = new GameMemory(resolve(values['memory-grant']), { readOnly: command !== 'register' });
-const unreal = new UnrealProject(resolve(values['unreal-grant']), { readOnly: command !== 'register' });
+const commands = ['register', 'list', 'read', 'history', 'proposals', 'propose-version', 'approve-version', 'reject-version', 'activate-version'];
+if (positionals.length !== 1 || !commands.includes(command) || !values['memory-grant'] || !values['unreal-grant']) throw new Error('Choose a registry command and supply both local grants');
+const readOnly = ['list', 'read', 'history', 'proposals'].includes(command);
+const memory = new GameMemory(resolve(values['memory-grant']), { readOnly });
+const unreal = new UnrealProject(resolve(values['unreal-grant']), { readOnly });
+function integer(key) {
+  const value = values[key];
+  if (!/^\d+$/.test(value ?? '') || !Number.isSafeInteger(Number(value))) throw new Error('Supply reviewed integer --' + key);
+  return Number(value);
+}
+const revisions = () => ({ expectedEditorRevision: integer('expected-editor-revision'), expectedBibleRevision: integer('expected-bible-revision') });
 try {
   const registry = new AssetRegistry(unreal, memory);
   let result;
   if (command === 'register') {
-    if (!values.approve || !/^\d+$/.test(values['expected-editor-revision'] ?? '') || !/^\d+$/.test(values['expected-bible-revision'] ?? '')) {
-      throw new Error('Explicit local owner approval and both reviewed revisions are required');
-    }
+    if (!values.approve) throw new Error('Explicit local owner approval required');
     result = await registry.register({ assetId: values.asset, package: values.package,
-      expectedEditorRevision: Number(values['expected-editor-revision']), expectedBibleRevision: Number(values['expected-bible-revision']) });
+      ...revisions() });
   } else if (command === 'list') result = registry.list(unreal.project.id);
-  else if (command === 'read') result = registry.read(unreal.project.id, values.asset);
-  else throw new Error('Unknown registry command');
+  else if (command === 'read') result = registry.read(unreal.project.id, values.asset, values.version === undefined ? undefined : integer('version'));
+  else if (command === 'history') result = registry.history(unreal.project.id, values.asset);
+  else if (command === 'proposals') result = registry.proposals(unreal.project.id);
+  else if (command === 'propose-version') result = await registry.proposeVersion({ assetId: values.asset, package: values.package,
+    proposalId: values.proposal, expectedActiveVersion: integer('expected-active-version'), ...revisions() }, { owner: true });
+  else if (['approve-version', 'reject-version'].includes(command)) {
+    if (command === 'approve-version' && !values.approve) throw new Error('Explicit local owner approval required');
+    result = registry.decideVersion({ proposalId: values.proposal, proposalDigest: values['proposal-digest'], approve: command === 'approve-version' });
+  } else if (command === 'activate-version') {
+    if (!values.approve) throw new Error('Explicit local owner activation required');
+    result = registry.activateVersion({ assetId: values.asset, version: integer('version'), recordDigest: values['record-digest'],
+      expectedActiveVersion: integer('expected-active-version'), ...revisions() });
+  }
   console.log(JSON.stringify(result, null, 2));
 } finally { unreal.close(); memory.close(); }

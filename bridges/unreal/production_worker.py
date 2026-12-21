@@ -193,11 +193,15 @@ def run_action(request):
             require(not assets.does_asset_exist(path), "Level already exists")
             require(levels.new_level(path, False), "Level creation failed")
             continue
-        fields(change, ("kind", "levelId", "actorId", "transform", "assetId", "assetVersion") if kind == "place_static_mesh"
-               else ("kind", "levelId", "actorId", "transform"))
-        require(kind in ("place_cube", "place_static_mesh", "set_transform"), "Unsupported operation")
+        if kind == "upgrade_static_mesh":
+            fields(change, ("kind", "levelId", "actorId", "assetId", "fromAssetVersion", "assetVersion"))
+        else:
+            fields(change, ("kind", "levelId", "actorId", "transform", "assetId", "assetVersion") if kind == "place_static_mesh"
+                   else ("kind", "levelId", "actorId", "transform"))
+        require(kind in ("place_cube", "place_static_mesh", "set_transform", "upgrade_static_mesh"), "Unsupported operation")
         actor_id = identifier(change["actorId"])
-        validate_transform(change["transform"])
+        if kind != "upgrade_static_mesh":
+            validate_transform(change["transform"])
         load_level(levels, level_id)
         matches = [actor for actor in actors.get_all_level_actors() if actor_identity(actor) == actor_id]
         if kind in ("place_cube", "place_static_mesh"):
@@ -220,8 +224,24 @@ def run_action(request):
         else:
             require(len(matches) == 1, "Unknown or ambiguous actor")
             actor = matches[0]
-            actor_report(actor, registered)
-        apply_transform(actor, change["transform"])
+            before = actor_report(actor, registered)
+            if kind == "upgrade_static_mesh":
+                asset_id = identifier(change["assetId"])
+                source_version, target_version = change["fromAssetVersion"], change["assetVersion"]
+                require(type(source_version) is int and type(target_version) is int and 0 < source_version < target_version,
+                        "Invalid version upgrade")
+                require(before.get("assetId") == asset_id and before.get("assetVersion") == source_version,
+                        "Actor version differs from approved source")
+                source_key, target_key = asset_id + ":" + str(source_version), asset_id + ":" + str(target_version)
+                target = registered.get(target_key)
+                require(target, "Registered upgrade destination unavailable")
+                mesh = unreal.load_asset(target["object"])
+                require(isinstance(mesh, unreal.StaticMesh), "Expected static mesh unavailable")
+                actor.static_mesh_component.set_static_mesh(mesh)
+                actor.set_editor_property("tags", [unreal.Name("AAAAsset:" + target_key) if str(tag) == "AAAAsset:" + source_key else tag for tag in actor.tags])
+                actor_report(actor, registered)
+        if kind != "upgrade_static_mesh":
+            apply_transform(actor, change["transform"])
         require(levels.save_current_level(), "Level save failed")
     reports = []
     for level_id in sorted(affected):

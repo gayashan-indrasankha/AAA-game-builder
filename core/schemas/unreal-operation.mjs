@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { UUID } from './identity.mjs';
-import { meshReport, objectReference } from './asset-registry.mjs';
+import { meshReport, objectReference, assetVersion } from './asset-registry.mjs';
 
 export const unrealId = z.string().regex(UUID);
 export const unrealRevision = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
@@ -16,7 +16,9 @@ export const edit = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('create_level'), levelId: unrealId }),
   z.strictObject({ kind: z.literal('place_cube'), levelId: unrealId, actorId: unrealId, transform }),
   z.strictObject({ kind: z.literal('place_static_mesh'), levelId: unrealId, actorId: unrealId,
-    assetId: unrealId, assetVersion: z.number().int().positive(), transform }),
+    assetId: unrealId, assetVersion, transform }),
+  z.strictObject({ kind: z.literal('upgrade_static_mesh'), levelId: unrealId, actorId: unrealId,
+    assetId: unrealId, fromAssetVersion: assetVersion, assetVersion: assetVersion.min(2) }),
   z.strictObject({ kind: z.literal('set_transform'), levelId: unrealId, actorId: unrealId, transform }),
 ]);
 export const edits = z.array(edit).min(1).max(8);

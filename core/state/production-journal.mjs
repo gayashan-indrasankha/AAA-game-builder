@@ -108,7 +108,7 @@ export function blockSuperseded(db, job, reason) {
 // may not yet have the additive production schema.
 export function invalidateForBibleApproval(db, bible, revision) {
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='production_versions'").get()) return;
-  if (![1, 2, 3].includes(schemaVersion(db))) {
+  if (![1, 2, 3, 4].includes(schemaVersion(db))) {
     throw new Error('Production journal version is not supported');
   }
   const versions = db.prepare(`SELECT v.* FROM production_versions v WHERE v.revision=(

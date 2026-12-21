@@ -17,14 +17,24 @@ export const registerAssetRequest = z.strictObject({ assetId: registeredAssetId,
   expectedEditorRevision: z.number().int().nonnegative(), expectedBibleRevision: z.number().int().nonnegative() });
 
 const sha256 = z.string().regex(/^[a-f0-9]{64}$/);
+export const assetVersion = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
+export const assetVersionProposal = registerAssetRequest.extend({ proposalId: registeredAssetId, expectedActiveVersion: assetVersion });
+export const assetVersionDecision = z.strictObject({ proposalId: registeredAssetId, proposalDigest: sha256, approve: z.boolean() });
+export const assetVersionActivation = z.strictObject({ assetId: registeredAssetId, version: assetVersion.min(2), recordDigest: sha256,
+  expectedActiveVersion: assetVersion, expectedBibleRevision: z.number().int().nonnegative(), expectedEditorRevision: z.number().int().nonnegative() });
 const fingerprint = z.strictObject({ name: packageReference, mount: z.literal('project'),
   file: z.string().regex(/^(?:[A-Za-z0-9_]+\/)*[A-Za-z0-9_]+\.uasset$/).max(512),
   size: z.number().int().positive(), digest: sha256 });
-export const assetBinding = z.strictObject({ assetId: registeredAssetId, version: z.literal(1), recordDigest: sha256,
+const bindingFields = { assetId: registeredAssetId, recordDigest: sha256,
   provenance: provenanceSchema, dependencies: z.array(z.strictObject({ package: packageReference,
-    class: z.enum(['StaticMesh', 'Material', 'EngineScriptModule']), resource: fingerprint.nullable() })).min(1).max(128) });
+    class: z.enum(['StaticMesh', 'Material', 'EngineScriptModule']), resource: fingerprint.nullable() })).min(1).max(128) };
+export const assetBinding = z.union([
+  z.strictObject({ assetId: registeredAssetId, version: z.literal(1), recordDigest: sha256, provenance: provenanceSchema, dependencies: bindingFields.dependencies }),
+  z.strictObject({ ...bindingFields, version: assetVersion.min(2), object: objectReference }),
+]);
+export const compareAssetVersions = (a, b) => a.assetId.localeCompare(b.assetId) || a.version - b.version;
 
 export function bindingForAsset(record) {
   return assetBinding.parse({ assetId: record.assetId, version: record.version, recordDigest: record.recordDigest,
-    provenance: record.canon.provenance, dependencies: record.dependencies });
+    provenance: record.canon.provenance, dependencies: record.dependencies, ...(record.version > 1 ? { object: record.mesh.object } : {}) });
 }

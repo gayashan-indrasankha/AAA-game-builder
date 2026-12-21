@@ -9,10 +9,11 @@ import { assertEditorIdle, runProductionEditor } from '../../bridges/unreal/prod
 import { applyRequest, rollbackRequest, unrealId, levelFile, levelPath } from '../schemas/unreal-operation.mjs';
 import { bindingForAsset } from '../schemas/asset-registry.mjs';
 import { inventory, equalInventory, changedResources, copySnapshot, publishResource, fileDigest } from './unreal-inventory.mjs';
+import { productionSchema, enableExternalSchema, schemaVersion } from './production-journal.mjs';
 
 const reject = (code, message) => { throw new BridgeError(code, message); };
 const permissionsSchema = z.strictObject({ read: z.boolean(), write: z.boolean(), execute: z.boolean(), rollback: z.boolean() });
-const grantSchema = z.strictObject({ schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3)]), projectId: unrealId, workspace: z.string(),
+const grantSchema = z.strictObject({ schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]), projectId: unrealId, workspace: z.string(),
   descriptor: z.string().regex(/^[A-Za-z0-9_ -]+\.uproject$/), descriptorHash: z.string().regex(/^[0-9a-f]{64}$/),
   unrealRoot: z.string(), generation: z.number().int().nonnegative(), permissions: permissionsSchema });
 const marshal = value => JSON.stringify(value);
@@ -133,13 +134,38 @@ export function enableUnrealAssets(grantFile) {
   return upgradeUnrealProtocol(grantFile, 3);
 }
 
-function upgradeUnrealProtocol(grantFile, version) {
+export function enableUnrealAssetVersions(grantFile, memory) {
+  if (!memory || memory.readOnly) reject('UNAUTHORIZED', 'Version coordination requires both local writable owner grants');
+  return upgradeUnrealProtocol(grantFile, 4, project => {
+    if (memory.grant.workspace !== project.workspace) reject('UNAUTHORIZED', 'Memory and Unreal roots must match');
+    // Fence an old memory-only runtime first. If updating the editor grant is
+    // interrupted, repeating the explicit upgrade is safe and monotonic.
+    const needsMemoryFence = memory.transaction(() => {
+      memory.authorize(memory.grant.projectId);
+      memory.db.exec(productionSchema);
+      const prior = schemaVersion(memory.db);
+      if (![1, 2, 3, 4].includes(prior)) reject('UNSUPPORTED_SCHEMA', 'Production journal version is not supported');
+      if (memory.db.prepare("SELECT 1 FROM sqlite_master WHERE name='production_external_attempts'").get()
+        && memory.db.prepare("SELECT 1 FROM production_external_attempts WHERE status='pending'").get()) {
+        reject('RECOVERY_REQUIRED', 'Reconcile pending production attempts before upgrading the grant');
+      }
+      enableExternalSchema(memory.db, 4);
+      return project.schemaVersion < 4 || prior < 4;
+    });
+    // Existing open memory-only sessions must also reauthorize after upgrade.
+    // Preserve both permission flags while advancing the grant revision.
+    if (needsMemoryFence) memory.setJobAuthorization(memory.grant.allowJobs);
+  });
+}
+
+function upgradeUnrealProtocol(grantFile, version, prepare) {
   const bridge = new UnrealProject(grantFile);
   try {
     return bridge.lockedSync(() => bridge.grantFence(() => {
       const project = loadGrant(grantFile);
       assertEditorIdle();
       bridge.ready();
+      prepare?.(project);
       if (project.schemaVersion >= version) return { projectId: project.id, schemaVersion: project.schemaVersion, generation: project.generation };
       const grant = grantSchema.parse({ schemaVersion: version, projectId: project.id, workspace: project.workspace,
         descriptor: project.descriptor, descriptorHash: project.descriptorHash, unrealRoot: project.unrealRoot,
@@ -188,6 +214,13 @@ function expectedLevels(prior, changes, assets = []) {
         level.actors.push({ actorId: change.actorId, mesh: asset.mesh.object, assetId: asset.assetId,
           assetVersion: asset.version, materials: asset.mesh.materials, transform: change.transform });
       }
+    } else if (change.kind === 'upgrade_static_mesh') {
+      if (!found || found.assetId !== change.assetId || found.assetVersion !== change.fromAssetVersion || change.fromAssetVersion >= change.assetVersion) {
+        reject('STALE_ASSET_VERSION', 'Actor does not reference the reviewed prior version');
+      }
+      const asset = assets.find(item => item.assetId === change.assetId && item.version === change.assetVersion);
+      if (!asset) reject('STALE_ASSET', 'Registered destination version unavailable');
+      Object.assign(found, { assetVersion: asset.version, mesh: asset.mesh.object, materials: asset.mesh.materials });
     } else {
       if (!found) reject('UNKNOWN_RESOURCE', 'Actor is not registered in this level');
       found.transform = change.transform;
@@ -260,11 +293,15 @@ export class UnrealProject {
   }
   grantFence(callback) { return withGrantLock(this.project, callback); }
   assetScope(projectId, levels, changes = [], production = null) {
-    const scoped = levels.some(level => level.actors.some(actor => actor.assetId)) || changes.some(change => change.kind === 'place_static_mesh');
+    if (changes.some(change => change.kind === 'upgrade_static_mesh') && (this.project.schemaVersion < 4 || !production?.assets)) {
+      reject('ASSET_UPGRADE_APPROVAL_REQUIRED', 'Actor version upgrade requires an approved version-aware production task');
+    }
+    const scoped = levels.some(level => level.actors.some(actor => actor.assetId)) || changes.some(change => ['place_static_mesh', 'upgrade_static_mesh'].includes(change.kind));
     if (!scoped && !production?.assets) return [];
     if (this.project.schemaVersion < 3) reject('ASSET_UPGRADE_REQUIRED', 'Local owner must enable the asset coordination grant');
     if (production && !production.assets) reject('ASSET_SCOPE_REQUIRED', 'Asset-bearing production requires an exact approved asset contract');
     if (!this.assetRegistry) reject('UNAUTHORIZED', 'Registered asset operations require the same-root memory binding');
+    this.assetRegistry.verifyPlacementVersions(changes);
     const records = this.assetRegistry.resolveActors(projectId, levels, changes);
     if (production) this.assetRegistry.verifyScope(records, production.assets);
     return records;
