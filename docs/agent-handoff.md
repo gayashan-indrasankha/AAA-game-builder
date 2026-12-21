@@ -49,7 +49,7 @@ In the same Codex client, resume the exact thread or session where possible. Ses
 
 ## Current capability and gate
 
-Phase 0 authenticated editor/host feasibility passed for the tested Windows workstation and disposable Unreal 5.9.0 fixture. Phase 1 has a shared local MCP entry point, persistent Game Bible proposal/approval workflow and versioned production plans with dependency-aware local jobs. See `docs/status.md`, `docs/phase0-bridge-validation.md`, `docs/phase1-core.md` and `docs/phase1-production.md` for precise verified scopes and the next unmet criterion. Neither packaged runtime nor AAA quality has been established.
+Phase 0 authenticated editor/host feasibility passed for the tested Windows workstation and disposable Unreal 5.9.0 fixture. Phase 1 has a shared local MCP entry point, persistent Game Bible proposal/approval workflow, versioned production plans with dependency-aware local jobs and locally installable development plugins. See `docs/status.md`, `docs/phase0-bridge-validation.md`, `docs/phase1-core.md`, `docs/phase1-production.md` and `docs/phase1-packaging.md` for precise verified scopes. Next implement generalized authorized Unreal project editing and genuine external production executors. Packaged game runtime and AAA quality remain future gates.
 
 ## Host instructions
 

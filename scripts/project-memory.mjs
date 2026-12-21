@@ -12,7 +12,7 @@ const { positionals, values } = parseArgs({ allowPositionals: true, options: {
   host: { type: 'string' }, 'read-only': { type: 'boolean', default: false },
 } });
 const [command] = positionals;
-if (positionals.length !== 1) throw new Error('Choose init, inspect, show-proposal, approve, reject, plan-show, plan-approve, plan-reject, grant-jobs, revoke-jobs or host-config');
+if (positionals.length !== 1) throw new Error('Choose init, inspect, show-proposal, approve, reject, plan-show, plan-approve, plan-reject, grant-jobs, revoke-jobs, host-config or plugin-config');
 
 if (command === 'init') {
   if (!values.workspace || !values.bible) throw new Error('Supply --workspace and locally reviewed --bible JSON file');
@@ -25,8 +25,8 @@ if (command === 'init') {
   const memory = new GameMemory(grant, { readOnly: values['read-only'] });
   try {
     const projectId = memory.grant.projectId;
-    if (command === 'host-config') {
-      if (values.host === 'codex') console.log(codexConfig(grant, values['read-only']));
+    if (command === 'host-config' || command === 'plugin-config') {
+      if (values.host === 'codex') console.log(codexConfig(grant, values['read-only'], { plugin: command === 'plugin-config' }));
       else if (values.host === 'claude') console.log(claudeConfig(grant, values['read-only']));
       else throw new Error('Choose --host codex or claude');
     } else if (command === 'inspect') {

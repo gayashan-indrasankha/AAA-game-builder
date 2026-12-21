@@ -1,0 +1,10 @@
+# Keep packaged source bytes stable across Git checkout line-ending preferences.
+/core/**/*.mjs text eol=lf
+/mcp-server/*.mjs text eol=lf
+/bridges/unreal/*.mjs text eol=lf
+/bridges/unreal/*.py text eol=lf
+/hosts/**/*.mjs text eol=lf
+/scripts/project-memory.mjs text eol=lf
+/packaging/** text eol=lf
+/package.json text eol=lf
+/package-lock.json text eol=lf

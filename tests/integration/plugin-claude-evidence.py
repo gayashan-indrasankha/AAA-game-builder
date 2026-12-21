@@ -1,0 +1,47 @@
+"""Assert actual tool results in a Claude Code stream-json session log."""
+import argparse
+import json
+import pathlib
+
+
+def verify(log, fixture):
+    ids = json.loads(fixture.read_text(encoding="utf-8"))
+    messages = [json.loads(line) for line in log.read_text(encoding="utf-8-sig").splitlines() if line.strip()]
+    initialized = next(m for m in messages if m["type"] == "system" and m.get("subtype") == "init")
+    assert any(server["name"] == "plugin:aaa-game-builder:aaa_builder" and server["status"] == "connected"
+               for server in initialized["mcp_servers"])
+    prefix = "mcp__plugin_aaa-game-builder_aaa_builder__"
+    calls = {}
+    results = {}
+    for message in messages:
+        if message["type"] not in ("assistant", "user"):
+            continue
+        content = message.get("message", {}).get("content", [])
+        if not isinstance(content, list):
+            continue
+        for item in content:
+            if item["type"] == "tool_use" and item["name"].startswith(prefix):
+                calls[item["id"]] = item
+            elif item["type"] == "tool_result" and item["tool_use_id"] in calls:
+                raw = item["content"]
+                data = json.loads(raw if isinstance(raw, str) else raw[0]["text"])
+                results.setdefault(calls[item["tool_use_id"]]["name"][len(prefix):], []).append((data, item.get("is_error", False)))
+    describe = results["project_describe"][0][0]
+    assert describe["projectId"] == ids["projectId"] and describe["revision"] == 0
+    assert "jobs" not in describe["capabilities"]
+    assert any(not error and data["projectId"] == ids["projectId"] and data["bible"]["game"]["title"] == "Packaging coast"
+               for data, error in results["game_bible_read"])
+    assert any(error and data["code"] == "UNAUTHORIZED" for data, error in results["game_bible_read"])
+    plan, error = results["production_plan_read"][0]
+    assert not error and plan["planId"] == ids["planId"] and plan["planRevision"] == plan["bibleRevision"] == 0
+    assert plan["plan"]["title"] == "Packaging plan"
+    assert any(m["type"] == "result" and m["subtype"] == "success" and not m["is_error"] for m in messages)
+    print("PASS: actual Claude plugin initialized, reads matching approved Bible and plan, denies foreign project")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("log", type=pathlib.Path)
+    parser.add_argument("fixture", type=pathlib.Path)
+    args = parser.parse_args()
+    verify(args.log, args.fixture)
