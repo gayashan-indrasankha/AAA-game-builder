@@ -33,6 +33,7 @@ The long-term goal is AAA-caliber game production, including consistent story an
 | [Phase 1 plugin packaging](docs/phase1-packaging.md) | Local package build, installation, project binding, lifecycle and validation |
 | [Authorized Unreal project operations](docs/phase1-unreal.md) | Registered project grants, staged managed level/actor operations, checkpoints and recovery |
 | [Durable Unreal production executors](docs/phase1-external-production.md) | Plan-bound editor jobs, transaction fences, durable recovery and dependency evidence |
+| [Authorized asset registry](docs/phase1-assets.md) | Owner provenance, local mesh fingerprints, direct placement and recovery checkpoint |
 | [Cross-agent handoff and complete setup](docs/agent-handoff.md) | Setup, diagnostic inventory, Git workflow and reusable resume prompt |
 | [Adaptive engineering agents](docs/multi-agent-architecture.md) | Development roles, native Codex configuration and validation |
 | [Routing policy](docs/model-routing-policy.md) | Task classification, escalation, model availability and fallback |

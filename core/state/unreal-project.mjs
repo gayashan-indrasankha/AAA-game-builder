@@ -11,7 +11,7 @@ import { inventory, equalInventory, changedResources, copySnapshot, publishResou
 
 const reject = (code, message) => { throw new BridgeError(code, message); };
 const permissionsSchema = z.strictObject({ read: z.boolean(), write: z.boolean(), execute: z.boolean(), rollback: z.boolean() });
-const grantSchema = z.strictObject({ schemaVersion: z.union([z.literal(1), z.literal(2)]), projectId: unrealId, workspace: z.string(),
+const grantSchema = z.strictObject({ schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3)]), projectId: unrealId, workspace: z.string(),
   descriptor: z.string().regex(/^[A-Za-z0-9_ -]+\.uproject$/), descriptorHash: z.string().regex(/^[0-9a-f]{64}$/),
   unrealRoot: z.string(), generation: z.number().int().nonnegative(), permissions: permissionsSchema });
 const marshal = value => JSON.stringify(value);
@@ -125,20 +125,28 @@ export function updateUnrealPermissions(grantFile, next) {
 // Owner-only protocol upgrade. Version 0.1.2 rejects this grant format, so an
 // older CLI cannot bypass the new short grant/publication lock.
 export function enableUnrealProduction(grantFile) {
+  return upgradeUnrealProtocol(grantFile, 2);
+}
+
+export function enableUnrealAssets(grantFile) {
+  return upgradeUnrealProtocol(grantFile, 3);
+}
+
+function upgradeUnrealProtocol(grantFile, version) {
   const bridge = new UnrealProject(grantFile);
   try {
     return bridge.lockedSync(() => bridge.grantFence(() => {
       const project = loadGrant(grantFile);
       assertEditorIdle();
       bridge.ready();
-      if (project.schemaVersion === 2) return { projectId: project.id, schemaVersion: 2, generation: project.generation };
-      const grant = grantSchema.parse({ schemaVersion: 2, projectId: project.id, workspace: project.workspace,
+      if (project.schemaVersion >= version) return { projectId: project.id, schemaVersion: project.schemaVersion, generation: project.generation };
+      const grant = grantSchema.parse({ schemaVersion: version, projectId: project.id, workspace: project.workspace,
         descriptor: project.descriptor, descriptorHash: project.descriptorHash, unrealRoot: project.unrealRoot,
         generation: project.generation + 1, permissions: project.permissions });
       const temp = confined(project.workspace, join(project.privateDirectory, 'grant-' + randomUUID() + '.tmp'));
       writeFileSync(temp, marshal(grant), { flag: 'wx' });
       renameSync(temp, project.grantFile);
-      return { projectId: project.id, schemaVersion: 2, generation: grant.generation };
+      return { projectId: project.id, schemaVersion: version, generation: grant.generation };
     }));
   } finally { bridge.close(); }
 }
@@ -157,7 +165,7 @@ function sameTransform(a, b) {
   return ['position', 'rotation', 'scale'].every(key => a[key].every((v, i) => Math.abs(v - b[key][i]) < 0.001));
 }
 
-function expectedLevels(prior, changes) {
+function expectedLevels(prior, changes, assets = []) {
   const expected = structuredClone(prior);
   for (const change of changes) {
     if (change.kind === 'create_level') {
@@ -168,11 +176,17 @@ function expectedLevels(prior, changes) {
     const level = expected[change.levelId];
     if (!level) reject('UNKNOWN_RESOURCE', 'Level is not builder managed');
     const found = level.actors.find(actor => actor.actorId === change.actorId);
-    if (change.kind === 'place_cube') {
+    if (change.kind === 'place_cube' || change.kind === 'place_static_mesh') {
       if (Object.values(expected).some(report => report.actors.some(actor => actor.actorId === change.actorId))) {
         reject('RESOURCE_EXISTS', 'Actor ID is already registered');
       }
-      level.actors.push({ actorId: change.actorId, mesh: '/Engine/BasicShapes/Cube.Cube', transform: change.transform });
+      if (change.kind === 'place_cube') level.actors.push({ actorId: change.actorId, mesh: '/Engine/BasicShapes/Cube.Cube', transform: change.transform });
+      else {
+        const asset = assets.find(item => item.assetId === change.assetId && item.version === change.assetVersion);
+        if (!asset) reject('STALE_ASSET', 'Registered asset version unavailable');
+        level.actors.push({ actorId: change.actorId, mesh: asset.mesh.object, assetId: asset.assetId,
+          assetVersion: asset.version, materials: asset.mesh.materials, transform: change.transform });
+      }
     } else {
       if (!found) reject('UNKNOWN_RESOURCE', 'Actor is not registered in this level');
       found.transform = change.transform;
@@ -194,7 +208,8 @@ function validateReports(expected, actual, ids) {
     for (const actor of target.actors) {
       const verified = observed.actors.find(row => row.actorId === actor.actorId);
       if (!verified || (actor.engineGuid && verified.engineGuid !== actor.engineGuid)
-          || actor.mesh !== verified.mesh || !sameTransform(actor.transform, verified.transform)) {
+          || actor.mesh !== verified.mesh || actor.assetId !== verified.assetId || actor.assetVersion !== verified.assetVersion
+          || marshal(actor.materials) !== marshal(verified.materials) || !sameTransform(actor.transform, verified.transform)) {
         throw new Error('Actor identity, mesh or transform differs');
       }
     }
@@ -243,6 +258,17 @@ export class UnrealProject {
     try { return callback(); } finally { this.busy = false; this.lock.exec('ROLLBACK'); }
   }
   grantFence(callback) { return withGrantLock(this.project, callback); }
+  assetScope(projectId, levels, changes = [], production = false) {
+    if (!levels.some(level => level.actors.some(actor => actor.assetId)) && !changes.some(change => change.kind === 'place_static_mesh')) return [];
+    if (this.project.schemaVersion < 3) reject('ASSET_UPGRADE_REQUIRED', 'Local owner must enable the asset coordination grant');
+    if (production) reject('UNSUPPORTED_ASSET_EXECUTOR', 'Asset-scoped production dependency coordination is not enabled');
+    if (!this.assetRegistry) reject('UNAUTHORIZED', 'Registered asset operations require the same-root memory binding');
+    return this.assetRegistry.resolveActors(projectId, levels, changes);
+  }
+  assetWorkerFields(records) {
+    return records.length ? { registered_assets: records.map(record => ({ assetId: record.assetId, assetVersion: record.version,
+      object: record.mesh.object, materials: record.mesh.materials })) } : {};
+  }
   // Internal coordination snapshot; no filesystem path or callbacks exposed by MCP.
   verifiedState() {
     this.authorize(this.project.id, 'read');
@@ -299,14 +325,21 @@ export class UnrealProject {
       if (expectedRevision !== undefined && state.revision !== expectedRevision) reject('STALE_REVISION', 'Project revision changed');
       const prior = parse(state.levels);
       if (levelIds.some(id => !prior[id])) reject('UNKNOWN_RESOURCE', 'Level is not builder managed');
+      const records = this.assetScope(projectId, levelIds.map(id => prior[id]), [], Boolean(accept));
       const id = operationId ?? randomUUID(), directory = this.directory(id);
       mkdirSync(directory);
       const stage = await this.stage(state, directory);
-      const report = await this.invoke(stage, directory, 'inspect', { operation_id: id, action: 'inspect', changes: [], level_ids: levelIds }, signal);
+      const report = await this.invoke(stage, directory, 'inspect', { operation_id: id, action: 'inspect', changes: [], level_ids: levelIds,
+        ...this.assetWorkerFields(records) }, signal);
       if (!equalInventory(inventory(stage, this.project.descriptor), parse(state.inventory))
           || !equalInventory(this.observe(), parse(state.inventory))) reject('EXTERNAL_CHANGE', 'Inventory changed during inspection');
       this.authorize(projectId, 'read', 'execute');
       validateReports(prior, report.levels, levelIds);
+      for (const record of records) {
+        if (this.assetRegistry.read(projectId, record.assetId, record.version).recordDigest !== record.recordDigest) {
+          reject('STALE_ASSET', 'Registered asset changed during inspection');
+        }
+      }
       const result = { ...this.describe(projectId), assets: report.assets, levels: report.levels };
       if (accept) return this.grantFence(() => {
         signal?.throwIfAborted();
@@ -336,8 +369,9 @@ export class UnrealProject {
       const state = this.ready();
       if (state.revision !== request.expectedRevision) reject('STALE_REVISION', 'Project revision changed');
       const before = parse(state.inventory), prior = parse(state.levels);
-      const expected = expectedLevels(prior, request.changes);
       const ids = [...new Set(request.changes.map(change => change.levelId))].sort();
+      const records = this.assetScope(request.projectId, ids.map(id => prior[id]).filter(Boolean), request.changes, Boolean(binding));
+      const expected = expectedLevels(prior, request.changes, records);
       for (const change of request.changes) if (change.kind === 'create_level' && before[levelFile(change.levelId)]) {
         reject('RESOURCE_EXISTS', 'Unmanaged package already occupies the target');
       }
@@ -364,7 +398,7 @@ export class UnrealProject {
         copySnapshot(this.project.workspace, backup, Object.fromEntries(allowed.filter(name => before[name]).map(name => [name, before[name]])));
         const stage = await this.stage(state, directory);
         const report = await this.invoke(stage, directory, 'apply', { operation_id: request.operationId, action: 'apply',
-          changes: request.changes, level_ids: [] }, controller.signal, true);
+          changes: request.changes, level_ids: [], ...this.assetWorkerFields(records) }, controller.signal, true);
         const candidate = inventory(stage, this.project.descriptor);
         const delta = changedResources(before, candidate);
         if (!delta.length || delta.some(name => !allowed.includes(name)) || allowed.some(name => !candidate[name])) {
@@ -372,19 +406,21 @@ export class UnrealProject {
         }
         const first = validateReports(expected, report.levels, ids);
         const reopened = await this.invoke(stage, directory, 'reopen', { operation_id: request.operationId, action: 'inspect',
-          changes: [], level_ids: ids }, controller.signal, true);
+          changes: [], level_ids: ids, ...this.assetWorkerFields(records) }, controller.signal, true);
         const verified = validateReports(first, reopened.levels, ids);
         if (!equalInventory(candidate, inventory(stage, this.project.descriptor))) throw new Error('Candidate changed on reopening');
         controller.signal.throwIfAborted();
         this.authorize(request.projectId, 'read', 'write', 'execute');
         const evidence = { engineVersion: reopened.engine_version,
           levels: reopened.levels, resources: delta.map(name => ({ name, before: before[name] ?? null, after: candidate[name] ?? null })) };
+        if (records.length) evidence.registeredAssets = records.map(record => ({ assetId: record.assetId, version: record.version,
+          recordDigest: record.recordDigest, dependencies: record.dependencies }));
         return this.grantFence(() => {
           controller.signal.throwIfAborted();
           this.authorize(request.projectId, 'read', 'write', 'execute');
           const receipt = this.prospectiveReceipt(request, state, evidence);
           const publish = fence => this.publish(request, state, stage, candidate, verified, evidence, ['read', 'write', 'execute'], fence);
-          return coordinate ? coordinate(receipt, candidate, publish) : publish();
+          return coordinate ? coordinate(receipt, candidate, publish) : records.length ? this.assetRegistry.fence(records, () => publish()) : publish();
         });
       } catch (error) { this.fail(request.operationId, before); throw error instanceof BridgeError ? error : new BridgeError('OPERATION_FAILED', 'Staged editor operation failed; inspect durable evidence'); }
       finally { signal?.removeEventListener('abort', abort); this.active.delete(request.operationId); }
@@ -470,15 +506,20 @@ export class UnrealProject {
         reject('INVALID_CHECKPOINT', 'Only latest verified checkpoint may be restored');
       }
       const before = parse(state.inventory), after = parse(target.before_inventory), delta = changedResources(before, after);
+      const restoredLevels = parse(target.before_levels);
+      const records = this.assetScope(request.projectId, Object.values(restoredLevels).filter(level => delta.includes(levelFile(level.levelId))));
       const directory = this.begin(request, state);
       try {
         const backup = join(directory, 'before'); mkdirSync(backup);
         copySnapshot(this.project.workspace, backup, Object.fromEntries(delta.filter(name => before[name]).map(name => [name, before[name]])));
         const candidate = join(directory, 'candidate'); mkdirSync(candidate);
         copySnapshot(join(this.directory(target.id), 'before'), candidate, Object.fromEntries(delta.filter(name => after[name]).map(name => [name, after[name]])));
-        return this.grantFence(() => this.publish(request, state, candidate, after, parse(target.before_levels),
-          { restoredCheckpointId: request.checkpointId, resources: delta.map(name => ({ name, before: before[name] ?? null, after: after[name] ?? null })) },
-          ['read', 'rollback']));
+        return this.grantFence(() => {
+          const publish = () => this.publish(request, state, candidate, after, restoredLevels,
+            { restoredCheckpointId: request.checkpointId, resources: delta.map(name => ({ name, before: before[name] ?? null, after: after[name] ?? null })) },
+            ['read', 'rollback']);
+          return records.length ? this.assetRegistry.fence(records, publish) : publish();
+        });
       } catch { this.fail(request.operationId, before); reject('RECOVERY_REQUIRED', 'Rollback requires local reconciliation'); }
     });
   }

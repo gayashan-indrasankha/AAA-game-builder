@@ -33,7 +33,7 @@ export class ExternalCoordinator {
     // acquiring an execution grant or exposing a new server.
     const editor = this.unreal ?? new UnrealProject(join(this.memory.grant.workspace, '.aaa-unreal', 'grant.json'), { readOnly: true });
     try {
-      if (editor.project.schemaVersion !== 2) reject('COORDINATION_UPGRADE_REQUIRED', 'Local owner must enable the versioned Unreal production grant');
+      if (editor.project.schemaVersion < 2) reject('COORDINATION_UPGRADE_REQUIRED', 'Local owner must enable the versioned Unreal production grant');
       const registry = withUnrealExecutors(this.store.executors, editor);
       editor.authorize(editor.project.id, 'read');
       for (const task of tasks) if (task.external.workspace !== this.memory.grant.workspace
@@ -43,7 +43,7 @@ export class ExternalCoordinator {
     } finally { if (!this.unreal) editor.close(); }
   }
   matches(task) {
-    return Boolean(this.unreal?.project.schemaVersion === 2 && task.external && task.external.workspace === this.memory.grant.workspace
+    return Boolean(this.unreal?.project.schemaVersion >= 2 && task.external && task.external.workspace === this.memory.grant.workspace
       && task.external.workspace === this.unreal.project.workspace && task.external.unrealProjectId === this.unreal.project.id);
   }
   ancestors(job) {

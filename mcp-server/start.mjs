@@ -9,6 +9,8 @@ import { ProductionStore } from '../core/orchestration/production-store.mjs';
 import { registerProductionTools } from './production-tools.mjs';
 import { UnrealProject } from '../core/state/unreal-project.mjs';
 import { registerUnrealTools } from './unreal-tools.mjs';
+import { AssetRegistry } from '../core/state/asset-registry.mjs';
+import { registerAssetTools } from './asset-tools.mjs';
 
 export function createServer({ grant, memoryGrant, unrealGrant, readOnly = false, memoryReadOnly = readOnly }) {
   if ((!grant && !memoryGrant && !unrealGrant) || (grant && (memoryGrant || unrealGrant))) throw new Error('An authorized local project grant is required');
@@ -19,6 +21,10 @@ export function createServer({ grant, memoryGrant, unrealGrant, readOnly = false
     const memory = memoryGrant ? new GameMemory(memoryGrant, { readOnly: memoryReadOnly }) : null;
     const unreal = unrealGrant ? new UnrealProject(unrealGrant, { readOnly }) : null;
     if (memory && unreal && memory.grant.workspace !== unreal.project.workspace) throw new Error('Memory and Unreal project roots must match');
+    if (memory && unreal) {
+      unreal.assetRegistry = new AssetRegistry(unreal, memory);
+      registerAssetTools(server, unreal.assetRegistry);
+    }
     if (memory) {
       registerMemoryTools(server, memory);
       registerProductionTools(server, new ProductionStore(memory, { unreal }));

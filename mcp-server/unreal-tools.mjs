@@ -15,7 +15,7 @@ export function registerUnrealTools(server, project) {
   register('unreal_inspect', 'Inspect registered assets and reopen selected builder-managed levels in a staged Unreal project.',
     z.strictObject({ projectId, levelIds: z.array(unrealId).max(8) }), read,
     args => project.inspect(args.projectId, args.levelIds));
-  register('unreal_apply', 'Create managed nonpartitioned levels, place engine cubes, or update managed actor transforms using a staged, checkpointed batch.',
+  register('unreal_apply', 'Create managed nonpartitioned levels, place engine cubes or owner-registered static meshes, or update managed actor transforms using a staged, checkpointed batch.',
     applyRequest, mutation, args => project.apply(args));
   register('unreal_operation_evidence', 'Read durable operation outcome and checkpoint evidence.',
     z.strictObject({ projectId, operationId }), read, args => project.evidence(args.projectId, args.operationId));

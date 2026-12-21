@@ -1,7 +1,7 @@
 import { parseArgs } from 'node:util';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { registerUnrealProject, updateUnrealPermissions, enableUnrealProduction, UnrealProject } from '../core/state/unreal-project.mjs';
+import { registerUnrealProject, updateUnrealPermissions, enableUnrealProduction, enableUnrealAssets, UnrealProject } from '../core/state/unreal-project.mjs';
 import { GameMemory } from '../core/state/game-memory.mjs';
 
 const { positionals, values } = parseArgs({ allowPositionals: true, options: {
@@ -10,7 +10,7 @@ const { positionals, values } = parseArgs({ allowPositionals: true, options: {
   'confirm-exclusive': { type: 'boolean' }, 'read-only': { type: 'boolean' }, 'memory-grant': { type: 'string' },
 } });
 const [command] = positionals;
-if (positionals.length !== 1) throw new Error('Choose register, permissions, enable-production, describe, recover or codex-config');
+if (positionals.length !== 1) throw new Error('Choose register, permissions, enable-production, enable-assets, describe, recover or codex-config');
 const permissions = Object.fromEntries(['read', 'write', 'execute', 'rollback'].map(key => [key, Boolean(values[key])]));
 let result;
 if (command === 'register') {
@@ -20,6 +20,7 @@ if (command === 'register') {
   if (!values.grant) throw new Error('Supply registered local Unreal grant');
   if (command === 'permissions') result = updateUnrealPermissions(resolve(values.grant), permissions);
   else if (command === 'enable-production') result = enableUnrealProduction(resolve(values.grant));
+  else if (command === 'enable-assets') result = enableUnrealAssets(resolve(values.grant));
   else {
     const project = new UnrealProject(resolve(values.grant));
     try {

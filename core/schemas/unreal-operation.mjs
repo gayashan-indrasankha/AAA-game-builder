@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { UUID } from './identity.mjs';
+import { meshReport, objectReference } from './asset-registry.mjs';
 
 export const unrealId = z.string().regex(UUID);
 export const unrealRevision = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
@@ -14,6 +15,8 @@ export const transform = z.strictObject({
 export const edit = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('create_level'), levelId: unrealId }),
   z.strictObject({ kind: z.literal('place_cube'), levelId: unrealId, actorId: unrealId, transform }),
+  z.strictObject({ kind: z.literal('place_static_mesh'), levelId: unrealId, actorId: unrealId,
+    assetId: unrealId, assetVersion: z.number().int().positive(), transform }),
   z.strictObject({ kind: z.literal('set_transform'), levelId: unrealId, actorId: unrealId, transform }),
 ]);
 export const edits = z.array(edit).min(1).max(8);
@@ -25,8 +28,12 @@ export const rollbackRequest = z.strictObject({
 });
 export const levelPath = id => '/Game/AAABuilder/L_' + unrealId.parse(id).replaceAll('-', '');
 export const levelFile = id => 'Content' + levelPath(id).slice(5) + '.umap';
-const actor = z.strictObject({ actorId: unrealId, engineGuid: z.string().regex(/^[0-9a-f]{32}$/),
-  transform, mesh: z.literal('/Engine/BasicShapes/Cube.Cube') });
+const actorFields = { actorId: unrealId, engineGuid: z.string().regex(/^[0-9a-f]{32}$/), transform };
+const actor = z.union([
+  z.strictObject({ ...actorFields, mesh: z.literal('/Engine/BasicShapes/Cube.Cube') }),
+  z.strictObject({ ...actorFields, mesh: objectReference, assetId: unrealId, assetVersion: z.number().int().positive(),
+    materials: z.array(objectReference).min(1).max(32) }),
+]);
 export const levelReport = z.strictObject({ levelId: unrealId, package: z.string(),
   actors: z.array(actor).max(1024), totalActors: z.number().int().nonnegative() });
 export const assetReport = z.strictObject({ package: z.string().startsWith('/Game/'), class: z.string() });
@@ -34,4 +41,5 @@ export const workerResult = z.strictObject({
   project_id: unrealId, operation_id: unrealId, engine_version: z.string().startsWith('5.9.0-61469031'),
   ok: z.boolean(), error: z.string().nullable(), assets: z.array(assetReport).max(5000),
   levels: z.array(levelReport).max(8),
+  meshReports: z.array(meshReport).max(8).optional(),
 });
