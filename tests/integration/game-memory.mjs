@@ -87,7 +87,7 @@ const candidate = structuredClone(bible); candidate.scenes[0].dialogue[0].line =
 const stale = structuredClone(bible); stale.game.title = 'Harbor of Dawn';
 try {
   const list = (await client.listTools()).tools;
-  assert.deepEqual(list.map(tool => tool.name).sort(), ['game_bible_history', 'game_bible_proposal_read', 'game_bible_proposals',
+  assert.deepEqual(list.filter(tool => !tool.name.startsWith('production_')).map(tool => tool.name).sort(), ['game_bible_history', 'game_bible_proposal_read', 'game_bible_proposals',
     'game_bible_propose', 'game_bible_read', 'project_describe']);
   const described = await call(client, 'project_describe', {});
   assert.equal(described.projectId, projectId); assert.equal(described.revision, 0);

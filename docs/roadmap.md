@@ -5,7 +5,7 @@ The [master blueprint](AAA-AI-Game-Builder-Blueprint-v0.1.md) is the detailed sp
 | Phase | State | Deliverable | Exit gate |
 |---|---|---|---|
 | 0 | Passed for disposable fixture on tested Windows workstation and UE 5.9.0 | Feasibility, dependencies, threat model, test fixtures and verified technology choices | Real host integration and an authenticated allowlisted Unreal control path exercised on the intended machine |
-| 1 | In progress; shared local core and versioned Game Bible slice tested | Installable core: host wrappers, MCP, schemas, capabilities, project initialization, local state, jobs, approvals, evidence, rollback | Both hosts operate a shared fixture; correct failure, cancellation, restart, idempotency and rollback tests |
+| 1 | In progress; shared local core, versioned Game Bible and production planning/job orchestration tested | Installable core: host wrappers, MCP, schemas, capabilities, project initialization, local state, jobs, approvals, evidence, rollback | Both hosts operate a shared fixture; correct failure, cancellation, restart, idempotency and rollback tests |
 | 2 | Not started | Game bible, world/level graph, assets, Blender and Unreal import/assembly | Connected levels preserve scale, canonical IDs, asset provenance, stable dependencies and playable routes |
 | 3 | Not started | Character rigging, natural locomotion and transitions, gestures, facial and dialogue performance | Compatible rig performance shows verified contacts, joint behavior, continuity and independent naturalness review |
 | 4 | Not started | Contextual audio, voices, lip sync, camera, cinematics and shared timeline | Synchronized multi-character interactive scene with believable performance and clear return to player control |
@@ -50,11 +50,11 @@ Do not add dummy modules merely to make this tree look complete. Create each imp
 
 - [x] Shared MCP entry point with typed phase-scoped tools and existing authenticated editor fixture compatibility.
 - [x] Initial reusable project memory, locally authorized identity, strict Game Bible schema, stable IDs and references, durable proposals, local approval and immutable revision history. SDK test and real Codex/Claude generated host config read checks passed.
-- [ ] Implement versioned production planning and a durable dependency-aware job state layer with approval, cancellation/restart, idempotency and evidence.
+- [x] Implement versioned production planning and a durable dependency-aware job state layer with approval, cancellation/restart, idempotency and evidence, verified for pure local snapshot execution and controlled failure executors. Real editor production jobs remain pending.
 - [ ] Package and verify clean installs and uninstall/reinstall in both hosts. Generalize editor integration and checkpoints to approved game projects; verify actual mutation, refusal, recovery, cancellation and rollback.
 - [ ] Implement asset and Blender capability adapters and structured quality validation relevant to this core gate.
 
-See [initial Phase 1 core](phase1-core.md) for actual evidence, commands and scope.
+See [initial Phase 1 core](phase1-core.md) and [production planning](phase1-production.md) for actual evidence, commands and scope.
 
 ## Progress discipline
 

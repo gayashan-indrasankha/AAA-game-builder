@@ -35,7 +35,7 @@ From the builder checkout, with its verified dependency lock installed:
 node scripts/project-memory.mjs init --workspace '<existing local project directory>' --bible '<reviewed initial Game Bible JSON>' --allow-proposals
 ```
 
-This initializes revision zero and returns a private project UUID and grant path. `--allow-proposals` permits the agent to draft proposals; omit it for read-only access. The local store uses SQLite transactions and retains immutable accepted revisions, proposals, decision timestamps and reasons. Stable UUIDs are unique across locations, connections, characters, chapters, scenes, assets and dialogue. References must resolve within the project, scene dependencies must be acyclic, and established entity IDs cannot disappear or switch category in this initial revision workflow. Planned assets may have pending provenance; original, owned and licensed assets require source information, and licensed assets require the license record.
+This initializes revision zero and returns a private project UUID and grant path. `--allow-proposals` permits the agent to draft Bible and production plan proposals; `--allow-jobs` separately permits lifecycle requests against owner-approved production plans. Omit both for read-only access. Existing proposal-only grants remain proposal-only. The local store uses SQLite transactions and retains immutable accepted revisions, proposals, decision timestamps and reasons. Stable UUIDs are unique across locations, connections, characters, chapters, scenes, assets and dialogue. References must resolve within the project, scene dependencies must be acyclic, and established entity IDs cannot disappear or switch category in this initial revision workflow. Planned assets may have pending provenance; original, owned and licensed assets require source information, and licensed assets require the license record. See [production planning](phase1-production.md) for the independent job grant and work-package workflow.
 
 ## Shared MCP and host configuration
 
@@ -85,8 +85,8 @@ The synthetic fixture, grant and logs are local and ignored. These tests exercis
 ## Remaining Phase 1 criteria
 
 - Formal host distributable plugin manifests/skills, clean install, uninstall, reinstall and package versioning.
-- Production plan with approved dependencies, jobs, persistent state and asynchronous execution/cancellation, idempotent retries and evidence.
+- Register genuine editor and asset production executors with adapter-specific authorization, recovery and checkpoint contracts. The [production plan and job engine](phase1-production.md) already executes local canon snapshots and has tested cancellation, retry, invalidation and recovery with controlled executors.
 - Reusable authorized Unreal project adapter, editor operation validation, larger checkpoints, and controlled recoverability beyond the disposable material.
 - Asset management and Blender adapters, policy for approved asset provenance, and structured test/evaluation evidence.
 
-The next implementation task is the versioned production plan and dependency-aware job state layer aligned with the Game Bible revision. General editor integration will consume those approved plans, and the later roadmap phases remain evidence-gated.
+The next unfinished Phase 1 task is distributable local host packaging with clean installation, discovery, uninstall and reinstall tests. General editor integration will subsequently consume approved production plans, and the later roadmap phases remain evidence-gated.
