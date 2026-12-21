@@ -72,8 +72,32 @@ Actual results observed during development:
 | Artifact criteria and deadline | A real candidate with an impossible approved criterion was rejected before any live mutation. Controlled clock expiry after the first real replacement prevented the remaining replacement and editor commit; owner recovery restored the baseline. |
 | Dependency invalidation and reuse | Actual map rollback invalidated the affected chain and preserved an unrelated accepted map; controlled resource drift invalidated the corresponding artifact. Actual independent inspection and local consumer were invalidated when a divergent approved writer changed their map. A memory-only session could not consume external dependencies. Reapproving the plan reused none of the external or dependent artifacts. |
 | Compatibility fence | Explicit legacy Unreal grant migration preserved project identity and flags; the previous v0.1.2 packaged executable refused the upgraded grant. |
+| Bible approval fence | Actual commandlet staging was interrupted after explicit local owner Bible approval. Editor revision and inventory remained unchanged, and retry of the stale approved task was rejected. |
+| Final core regressions | `npm.cmd run test:memory`, `npm.cmd run test:production`, fresh v2-grant lost-acknowledgement test, `test:unreal`, `test:unreal-recovery`, `unreal-authorization.mjs` and actual `game-memory.mjs --phase0-grant <fixture>` passed on the final runtime. Generalized editor creation, transform, reopen, timeout, cancellation, controller crash, partial publication and rollback, plus authenticated Phase 0 material edit/restoration, remained working. |
+| Actual installed Codex | Desktop Codex 0.179.0-alpha.5.1 installed the local marketplace from a location outside the repository with spaces. Actual app-server MCP calls discovered the combined 25-tool runtime, executed an approved real managed-level creation job, obtained its artifact and replayed the identical operation receipt. Foreign-project queue was refused. |
+| Dependency receipt integrity | Controlled modification of the accepted Codex artifact payload while retaining the recorded digest was rejected before the dependent editor launch. The disposable test restored its exact original artifact payload. |
+| Actual installed Claude Code | Claude Code 2.1.346 passed native marketplace validation and isolated installation. A separate first-party authenticated local-scope session discovered the same plugin and executed the queued dependent real editor reopen job. Actual tool events accepted the expected managed map, operation receipt and editor revision 13. Both hosts' production jobs succeeded with identical resource digests, one committed editor mutation and no pending edit. The normal-profile local test registration was removed and verified absent. The shell output formatter failed for a tool result with no artifact array; the actual stream-json log recorded success and the reusable Python verifier independently passed. |
+| Packaging and backward compatibility | Two independent builds produced byte-identical v0.1.3 archives with 3,677 identical shared runtime files and no private state filenames. Both extracted inventories verified. The installed Codex package also read the older memory-only synthetic project, discovered its unchanged 19 tools and rejected unauthorized writes. The extracted Claude launcher passed uninitialized, invalid grant and strict setup-schema checks. |
 
 Controlled fault injection is confined to local test code. Actual Unreal commandlet runs generate, reopen and save map packages. No mocked external executor is registered. See the project status for final regression and installed-host package evidence.
+
+Final local development archives are in ignored `dist/0.1.3-final`. The comparison build is `dist/repro-0.1.3-final`. SHA-256:
+
+```text
+fef38b6720d21d9a6905f8640add9bd847d24b5c80e4a9e290f1c7199770b6b2  codex-aaa-game-builder-0.1.3.zip
+53e94971b29b0884702a7122a5c1b9092222a342172158a2025d2b9b4934f210  claude-code-aaa-game-builder-0.1.3.zip
+```
+
+After explicit local fixture owner approval and the combined installed-host configuration, the cross-host test commands are:
+
+```powershell
+node tests/integration/external-host-fixture.mjs "<fixture memory grant>" "<fixture Unreal grant>"
+python tests/integration/plugin-codex.py "<fixture workspace>" "<isolated Codex home>" --external
+node tests/integration/external-host-integrity.mjs "<fixture memory grant>" "<fixture Unreal grant>"
+python tests/integration/plugin-claude-evidence.py "<private Claude stream-json log>" "<fixture workspace>/external-host-fixture.json" --external
+```
+
+The Claude session uses a local-scope installed plugin and allows only `production_capabilities`, `production_job_run_next` and `production_job_evidence` for the synthetic dependency-ready inspection request from the fixture metadata. The Codex direct app-server test and Claude actual stream-json test use first-party host mechanisms; the isolated installations, grants, logs and fixtures are private. No public release, billing changes, personal game project edits or engine updates were made.
 
 ## Next gate
 

@@ -56,6 +56,6 @@ Use a fresh destination; do not clone over an existing project. The current host
 
 ## Next step
 
-Follow the [setup and handoff guide](docs/agent-handoff.md) and the current [project status](docs/status.md). Phase 0 authenticated host/editor feasibility passed on the tested workstation. Phase 1 includes a shared server, persistent Game Bible, dependency-aware production planning, local snapshot execution, development plugin packages and the first staged authorized Unreal editor scope. Continue with plan-bound external production execution, broader editor coverage, resource management and Blender. Packaged game runtime and AAA quality capabilities remain future evidence gates.
+Follow the [setup and handoff guide](docs/agent-handoff.md) and the current [project status](docs/status.md). Phase 0 authenticated host/editor feasibility passed on the tested workstation. Phase 1 includes a shared server, persistent Game Bible, dependency-aware production planning, local snapshot execution, development plugin packages and verified plan-bound Unreal production for managed maps and engine cubes. Continue with authorized asset registration and placement, broader editor coverage, resource management and Blender. Packaged game runtime and AAA quality capabilities remain future evidence gates.
 
 Project name, public distribution terms and business model remain open. No software license has yet been selected.

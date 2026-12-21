@@ -4,7 +4,7 @@ import json
 import pathlib
 
 
-def verify(log, fixture):
+def verify(log, fixture, external=False):
     ids = json.loads(fixture.read_text(encoding="utf-8"))
     messages = [json.loads(line) for line in log.read_text(encoding="utf-8-sig").splitlines() if line.strip()]
     initialized = next(m for m in messages if m["type"] == "system" and m.get("subtype") == "init")
@@ -26,6 +26,20 @@ def verify(log, fixture):
                 raw = item["content"]
                 data = json.loads(raw if isinstance(raw, str) else raw[0]["text"])
                 results.setdefault(calls[item["tool_use_id"]]["name"][len(prefix):], []).append((data, item.get("is_error", False)))
+    assert any(m["type"] == "result" and m["subtype"] == "success" and not m["is_error"] for m in messages)
+    if external:
+        capabilities, error = results["production_capabilities"][0]
+        assert not error and capabilities["externalProject"]["unrealProjectId"] == ids["unrealProjectId"]
+        run, error = results["production_job_run_next"][0]
+        assert not error and run["status"] == "succeeded" and run["jobId"] == ids["inspectJobId"]
+        evidence, error = results["production_job_evidence"][0]
+        assert not error and evidence["job"]["status"] == "succeeded"
+        payload = evidence["artifacts"][0]["payload"]
+        assert payload["editorRevision"] == ids["expectedRevision"] and payload["resourceDigests"]
+        assert payload["receipt"]["levels"][0]["levelId"] == ids["levelId"]
+        assert evidence["externalAttempts"][0]["operation_id"] == run["operationId"]
+        print("PASS: actual installed Claude plugin executed dependent Unreal reopen and accepted shared editor revision")
+        return
     describe = results["project_describe"][0][0]
     assert describe["projectId"] == ids["projectId"] and describe["revision"] == 0
     assert "jobs" not in describe["capabilities"]
@@ -35,7 +49,6 @@ def verify(log, fixture):
     plan, error = results["production_plan_read"][0]
     assert not error and plan["planId"] == ids["planId"] and plan["planRevision"] == plan["bibleRevision"] == 0
     assert plan["plan"]["title"] == "Packaging plan"
-    assert any(m["type"] == "result" and m["subtype"] == "success" and not m["is_error"] for m in messages)
     print("PASS: actual Claude plugin initialized, reads matching approved Bible and plan, denies foreign project")
 
 
@@ -43,5 +56,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=pathlib.Path)
     parser.add_argument("fixture", type=pathlib.Path)
+    parser.add_argument("--external", action="store_true")
     args = parser.parse_args()
-    verify(args.log, args.fixture)
+    verify(args.log, args.fixture, args.external)

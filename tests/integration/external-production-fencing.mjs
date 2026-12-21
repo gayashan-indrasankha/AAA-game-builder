@@ -12,7 +12,7 @@ import { equalInventory, publishResource } from '../../core/state/unreal-invento
 import { assertEditorIdle } from '../../bridges/unreal/production-editor.mjs';
 
 const { values } = parseArgs({ options: { 'memory-grant': { type: 'string' }, 'unreal-grant': { type: 'string' },
-  child: { type: 'string' }, request: { type: 'string' } } });
+  child: { type: 'string' }, request: { type: 'string' }, 'bible-only': { type: 'boolean' } } });
 const memoryGrant = resolve(values['memory-grant']), unrealGrant = resolve(values['unreal-grant']);
 const id = randomUUID;
 const script = resolve('tests/integration/external-production-fencing.mjs');
@@ -90,6 +90,26 @@ async function idle() {
 }
 const recover = jobId => store.recover({ projectId, jobId, requestId: id() });
 try {
+  if (values['bible-only']) {
+    const level = id(), request = approve('unreal.create_level', [level], [{ kind: 'create_level', levelId: level }]);
+    const baseline = unreal.observe(), revision = unreal.state().revision;
+    const running = store.runNext(request.input());
+    await launched(request.job);
+    const owner = new GameMemory(memoryGrant);
+    try {
+      const { revision: bibleRevision, bible } = owner.read(projectId);
+      bible.game.premise += ' Revised by the disposable fixture owner.';
+      const proposalId = id();
+      owner.propose({ projectId, proposalId, expectedRevision: bibleRevision, reason: 'Controlled owner Bible change', candidate: bible });
+      owner.decide(proposalId, bibleRevision, true);
+    } finally { owner.close(); }
+    assert.equal((await running).status, 'failed');
+    assert.equal(unreal.state().revision, revision);
+    assert(equalInventory(unreal.observe(), baseline));
+    assert.throws(() => store.retry({ projectId, jobId: request.job.id, requestId: id() }), { code: 'STALE_BIBLE' });
+    console.log('PASS actual Bible approval during editor staging fences the external attempt and prevents publication');
+    unreal.close(); memory.close(); process.exit(0);
+  }
   const level = id(), request = approve('unreal.create_level', [level], [{ kind: 'create_level', levelId: level }]);
   const baseline = unreal.observe(), revision = unreal.state().revision;
   const child = spawn(process.execPath, childArgs('run', request.input()), { stdio: 'ignore', windowsHide: true });

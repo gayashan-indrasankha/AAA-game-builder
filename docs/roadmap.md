@@ -5,7 +5,7 @@ The [master blueprint](AAA-AI-Game-Builder-Blueprint-v0.1.md) is the detailed sp
 | Phase | State | Deliverable | Exit gate |
 |---|---|---|---|
 | 0 | Passed for disposable fixture on tested Windows workstation and UE 5.9.0 | Feasibility, dependencies, threat model, test fixtures and verified technology choices | Real host integration and an authenticated allowlisted Unreal control path exercised on the intended machine |
-| 1 | In progress; shared local core, versioned Game Bible, production orchestration and local packaging tested | Installable core: host wrappers, MCP, schemas, capabilities, project initialization, local state, jobs, approvals, evidence, rollback | Both hosts operate a shared fixture; correct failure, cancellation, restart, idempotency and rollback tests |
+| 1 | In progress; shared local core, versioned Game Bible, local packaging and first durable Unreal production scope tested | Installable core: host wrappers, MCP, schemas, capabilities, project initialization, local state, jobs, approvals, evidence, rollback | Both hosts operate a shared fixture; correct failure, cancellation, restart, idempotency and rollback tests |
 | 2 | Not started | Game bible, world/level graph, assets, Blender and Unreal import/assembly | Connected levels preserve scale, canonical IDs, asset provenance, stable dependencies and playable routes |
 | 3 | Not started | Character rigging, natural locomotion and transitions, gestures, facial and dialogue performance | Compatible rig performance shows verified contacts, joint behavior, continuity and independent naturalness review |
 | 4 | Not started | Contextual audio, voices, lip sync, camera, cinematics and shared timeline | Synchronized multi-character interactive scene with believable performance and clear return to player control |
@@ -50,13 +50,14 @@ Do not add dummy modules merely to make this tree look complete. Create each imp
 
 - [x] Shared MCP entry point with typed phase-scoped tools and existing authenticated editor fixture compatibility.
 - [x] Initial reusable project memory, locally authorized identity, strict Game Bible schema, stable IDs and references, durable proposals, local approval and immutable revision history. SDK test and real Codex/Claude generated host config read checks passed.
-- [x] Implement versioned production planning and a durable dependency-aware job state layer with approval, cancellation/restart, idempotency and evidence, verified for pure local snapshot execution and controlled failure executors. Real editor production jobs remain pending.
+- [x] Implement versioned production planning and a durable dependency-aware job state layer with approval, cancellation/restart, idempotency and evidence, verified for pure local snapshot execution and controlled failure executors.
 - [x] Package local development plugins for Codex and Claude Code, with pinned shared runtime, installation, explicit project binding, upgrade, uninstall/reinstall and cross-host fixture checks. See the host-specific limitation and evidence in the packaging document.
 - [x] First generalized editor slice for explicitly authorized content-only projects, managed nonpartitioned maps and engine cubes. Verified real creation, edit/reopen, byte-exact multi-package checkpoints, local recovery, cancellation and rollback.
-- [ ] Integrate genuine mutating external production executors with adapter-specific attempt ownership, approved typed inputs, project revision, checkpoint/recovery, cancellation and dependency invalidation contracts. Expand authorized editor coverage after the first slice.
+- [x] First durable plan-bound Unreal production scope: managed level creation, cube placement, transform update and actual inspection. Verified external attempt identity, publication fencing, cancellation, stale approval and grant refusal, real interruption and lost-ack recovery, scoped dependency invalidation, and cross-host installed plugin execution.
+- [ ] Expand authorized editor coverage from managed primitives to explicitly approved, registered local assets with stable identity, provenance and resource-specific checkpoints. Verify real asset placement and recovery before exposing the next executor contract.
 - [ ] Implement asset and Blender capability adapters and structured quality validation relevant to this core gate.
 
-See [initial Phase 1 core](phase1-core.md), [production planning](phase1-production.md), [plugin packaging](phase1-packaging.md) and [authorized Unreal operations](phase1-unreal.md) for actual evidence, commands and scope.
+See [initial Phase 1 core](phase1-core.md), [production planning](phase1-production.md), [plugin packaging](phase1-packaging.md), [authorized Unreal operations](phase1-unreal.md) and [durable external production](phase1-external-production.md) for actual evidence, commands and scope.
 
 ## Progress discipline
 
