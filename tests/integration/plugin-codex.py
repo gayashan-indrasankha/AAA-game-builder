@@ -10,7 +10,7 @@ import time
 import uuid
 
 
-def exercise(workspace, home, absent=False):
+def exercise(workspace, home, absent=False, unreal=False):
     env = dict(os.environ, CODEX_HOME=str(home))
     process = subprocess.Popen(["codex.exe", "app-server", "--stdio", "--strict-config"],
                                cwd=workspace, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -60,7 +60,7 @@ def exercise(workspace, home, absent=False):
             return
         assert len(our_servers) == 2, [(item["name"], list(item.get("tools", {}))) for item in our_servers]
         setup = next(item for item in our_servers if item["name"] == "aaa_builder")
-        server = next(item for item in our_servers if item["name"] == "aaa_builder_project")
+        server = next(item for item in our_servers if item["name"] == ("aaa_builder_unreal" if unreal else "aaa_builder_project"))
         setup_reply = request("mcpServer/tool/call", {"threadId": thread, "server": setup["name"],
                                                      "tool": "builder_setup_status", "arguments": {}})
         assert json.loads(setup_reply["content"][0]["text"])["status"] == "project_binding_required"
@@ -68,8 +68,6 @@ def exercise(workspace, home, absent=False):
         assert any(skill["name"].endswith("aaa-production") for entry in skills["data"] for skill in entry["skills"]), skills
         print("PASS: Codex discovers packaged production skill")
         print("Codex plugin MCP:", server["name"], "tools:", sorted(server["tools"]))
-        ids = json.loads((workspace / "fixture-ids.json").read_text())
-
         def call(tool, arguments, error=None):
             reply = request("mcpServer/tool/call", {"threadId": thread, "server": server["name"],
                                                     "tool": tool, "arguments": arguments})
@@ -80,6 +78,18 @@ def exercise(workspace, home, absent=False):
                 assert not reply.get("isError"), reply
             return data
 
+        if unreal:
+            grant = json.loads((workspace / ".aaa-unreal/grant.json").read_text())
+            described = call("unreal_describe", {})
+            assert described["projectId"] == grant["projectId"] and "write" not in described["capabilities"], described
+            inspected = call("unreal_inspect", {"projectId": grant["projectId"], "levelIds": described["levels"]})
+            assert inspected["revision"] == described["revision"] and len(inspected["levels"]) == len(described["levels"]) == 2
+            assert any(level["actors"] for level in inspected["levels"])
+            call("unreal_inspect", {"projectId": str(uuid.uuid4()), "levelIds": []}, "UNAUTHORIZED")
+            print("PASS: actual installed Codex Unreal tools reopen saved managed levels and reject a foreign project")
+            return
+
+        ids = json.loads((workspace / "fixture-ids.json").read_text())
         described = call("project_describe", {})
         assert described["projectId"] == ids["projectId"] and described["revision"] == 0, described
         bible = call("game_bible_read", {"projectId": ids["projectId"]})
@@ -107,5 +117,6 @@ if __name__ == "__main__":
     parser.add_argument("workspace", type=pathlib.Path)
     parser.add_argument("home", type=pathlib.Path)
     parser.add_argument("--absent", action="store_true")
+    parser.add_argument("--unreal", action="store_true")
     args = parser.parse_args()
-    exercise(args.workspace.resolve(), args.home.resolve(), args.absent)
+    exercise(args.workspace.resolve(), args.home.resolve(), args.absent, args.unreal)

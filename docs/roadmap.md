@@ -52,10 +52,11 @@ Do not add dummy modules merely to make this tree look complete. Create each imp
 - [x] Initial reusable project memory, locally authorized identity, strict Game Bible schema, stable IDs and references, durable proposals, local approval and immutable revision history. SDK test and real Codex/Claude generated host config read checks passed.
 - [x] Implement versioned production planning and a durable dependency-aware job state layer with approval, cancellation/restart, idempotency and evidence, verified for pure local snapshot execution and controlled failure executors. Real editor production jobs remain pending.
 - [x] Package local development plugins for Codex and Claude Code, with pinned shared runtime, installation, explicit project binding, upgrade, uninstall/reinstall and cross-host fixture checks. See the host-specific limitation and evidence in the packaging document.
-- [ ] Generalize editor integration and checkpoints to approved game projects; verify actual mutation, refusal, recovery, cancellation and rollback. Register genuine external production executors with adapter-specific recovery/checkpoint contracts.
+- [x] First generalized editor slice for explicitly authorized content-only projects, managed nonpartitioned maps and engine cubes. Verified real creation, edit/reopen, byte-exact multi-package checkpoints, local recovery, cancellation and rollback.
+- [ ] Integrate genuine mutating external production executors with adapter-specific attempt ownership, approved typed inputs, project revision, checkpoint/recovery, cancellation and dependency invalidation contracts. Expand authorized editor coverage after the first slice.
 - [ ] Implement asset and Blender capability adapters and structured quality validation relevant to this core gate.
 
-See [initial Phase 1 core](phase1-core.md), [production planning](phase1-production.md) and [plugin packaging](phase1-packaging.md) for actual evidence, commands and scope.
+See [initial Phase 1 core](phase1-core.md), [production planning](phase1-production.md), [plugin packaging](phase1-packaging.md) and [authorized Unreal operations](phase1-unreal.md) for actual evidence, commands and scope.
 
 ## Progress discipline
 

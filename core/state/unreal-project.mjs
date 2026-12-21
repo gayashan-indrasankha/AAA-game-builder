@@ -1,0 +1,439 @@
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync, renameSync, readdirSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { z } from 'zod';
+import { BridgeError } from './phase0-project.mjs';
+import { confined } from './confined-path.mjs';
+import { assertEditorIdle, runProductionEditor } from '../../bridges/unreal/production-editor.mjs';
+import { applyRequest, rollbackRequest, unrealId, levelFile, levelPath } from '../schemas/unreal-operation.mjs';
+import { inventory, equalInventory, changedResources, copySnapshot, publishResource, fileDigest } from './unreal-inventory.mjs';
+
+const reject = (code, message) => { throw new BridgeError(code, message); };
+const permissionsSchema = z.strictObject({ read: z.boolean(), write: z.boolean(), execute: z.boolean(), rollback: z.boolean() });
+const grantSchema = z.strictObject({ schemaVersion: z.literal(1), projectId: unrealId, workspace: z.string(),
+  descriptor: z.string().regex(/^[A-Za-z0-9_ -]+\.uproject$/), descriptorHash: z.string().regex(/^[0-9a-f]{64}$/),
+  unrealRoot: z.string(), generation: z.number().int().nonnegative(), permissions: permissionsSchema });
+const marshal = value => JSON.stringify(value);
+const parse = value => JSON.parse(value);
+const permissions = ['read', 'write', 'execute', 'rollback'];
+const comparable = value => process.platform === 'win32' ? value.toLowerCase() : value;
+const leaseSchema = `CREATE TABLE IF NOT EXISTS operation_leases (
+  operation_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, started_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL, pid INTEGER, cancellation_requested INTEGER)`;
+
+function canonical(path) {
+  if (!isAbsolute(path) || (process.platform === 'win32' && !/^[A-Za-z]:\\/.test(path))) throw new Error('Local absolute path required');
+  const real = realpathSync(path);
+  if (comparable(real) !== comparable(resolve(path))) throw new Error('Noncanonical path');
+  return real;
+}
+
+function validateProject(workspace, descriptor) {
+  const file = confined(workspace, join(workspace, descriptor), true);
+  if (readdirSync(workspace).filter(name => name.toLowerCase().endsWith('.uproject')).length !== 1) {
+    throw new Error('Exactly one project descriptor is required in the registered root');
+  }
+  const value = parse(readFileSync(file, 'utf8'));
+  if (value.Modules?.length || existsSync(join(workspace, 'Source')) || existsSync(join(workspace, 'Plugins'))
+      || existsSync(join(workspace, 'Content', 'Python'))) throw new Error('Only trusted content-only projects without custom startup code are currently supported');
+  const enabled = new Set((value.Plugins ?? []).filter(item => item.Enabled).map(item => item.Name));
+  if (!enabled.has('PythonScriptPlugin') || !enabled.has('EditorScriptingUtilities')
+      || [...enabled].some(name => !['PythonScriptPlugin', 'EditorScriptingUtilities'].includes(name))) {
+    throw new Error('Explicit Python and editor scripting only are required in the project descriptor');
+  }
+  const disabled = new Set((value.Plugins ?? []).filter(item => item.Enabled === false).map(item => item.Name));
+  for (const name of ['ModelContextProtocol', 'AllToolsets', 'EditorToolset', 'FileSystemToolset', 'ShellToolset', 'AndroidFileServer']) {
+    if (!disabled.has(name)) throw new Error('Native MCP toolsets and Android File Server must be explicitly disabled');
+  }
+  if (existsSync(join(workspace, 'Config'))) {
+    confined(workspace, join(workspace, 'Config'));
+    for (const entry of readdirSync(join(workspace, 'Config'), { recursive: true, withFileTypes: true })) {
+      if (entry.isDirectory()) continue;
+      if (entry.isSymbolicLink()) throw new Error('Linked configuration is unsupported');
+      const config = confined(workspace, join(entry.parentPath, entry.name), true);
+      if (/startupscript|additionalpaths|python|defaulteditorstartupmap|editorstartupmap/i.test(readFileSync(config, 'utf8'))) {
+        throw new Error('Project startup configuration requires independent approval and is currently unsupported');
+      }
+    }
+  }
+  return file;
+}
+
+function engine(unrealRoot) {
+  const root = canonical(unrealRoot);
+  const v = parse(readFileSync(join(root, 'Engine/Build/Build.version'), 'utf8'));
+  if (v.MajorVersion !== 5 || v.MinorVersion !== 9 || v.PatchVersion !== 0 || v.Changelist !== 61469031) throw new Error('Unverified Unreal engine build');
+  return canonical(join(root, 'Engine/Binaries/Win64/UnrealEditor-Cmd.exe'));
+}
+
+function loadGrant(grantFile) {
+  const file = canonical(grantFile), workspace = canonical(dirname(dirname(file)));
+  if (file !== join(workspace, '.aaa-unreal', 'grant.json')) throw new Error('Expected registered local Unreal grant');
+  const grant = grantSchema.parse(parse(readFileSync(confined(workspace, file, true), 'utf8')));
+  if (grant.workspace !== workspace) throw new Error('Grant project mismatch');
+  const projectFile = validateProject(workspace, grant.descriptor);
+  if (fileDigest(projectFile) !== grant.descriptorHash) throw new Error('Authorized project descriptor changed');
+  return { ...grant, id: grant.projectId, projectFile, grantFile: file, editor: engine(grant.unrealRoot),
+    privateDirectory: join(workspace, '.aaa-unreal') };
+}
+
+export function registerUnrealProject(projectFile, unrealRoot, approvedPermissions) {
+  projectFile = canonical(projectFile);
+  const workspace = dirname(projectFile), descriptor = basename(projectFile);
+  const grant = grantSchema.parse({ schemaVersion: 1, projectId: randomUUID(), workspace, descriptor,
+    descriptorHash: fileDigest(projectFile), unrealRoot: canonical(unrealRoot), generation: 0,
+    permissions: approvedPermissions });
+  validateProject(workspace, descriptor);
+  engine(grant.unrealRoot);
+  assertEditorIdle();
+  const initial = inventory(workspace, descriptor);
+  const privateDirectory = confined(workspace, join(workspace, '.aaa-unreal'));
+  mkdirSync(privateDirectory);
+  mkdirSync(join(privateDirectory, 'operations'));
+  const db = new DatabaseSync(join(privateDirectory, 'state.sqlite'));
+  try {
+    db.exec(`PRAGMA synchronous=FULL;
+      CREATE TABLE state (project_id TEXT PRIMARY KEY, revision INTEGER NOT NULL, inventory TEXT NOT NULL, levels TEXT NOT NULL);
+      CREATE TABLE operations (id TEXT PRIMARY KEY, request TEXT NOT NULL, checkpoint TEXT NOT NULL UNIQUE,
+        expected INTEGER NOT NULL, status TEXT NOT NULL, before_inventory TEXT NOT NULL, before_levels TEXT NOT NULL,
+        after_inventory TEXT, after_levels TEXT, evidence TEXT, pid INTEGER, result TEXT, error TEXT);`);
+    db.exec(leaseSchema);
+    db.prepare('INSERT INTO state VALUES (?,0,?,?)').run(grant.projectId, marshal(initial), '{}');
+  } finally { db.close(); }
+  const lock = new DatabaseSync(join(privateDirectory, 'lock.sqlite')); lock.close();
+  const grantFile = join(privateDirectory, 'grant.json');
+  writeFileSync(grantFile, marshal(grant), { flag: 'wx' });
+  return { projectId: grant.projectId, revision: 0, grantFile, permissions: grant.permissions };
+}
+
+export function updateUnrealPermissions(grantFile, next) {
+  const project = loadGrant(grantFile);
+  const permissions = permissionsSchema.parse(next);
+  const grant = grantSchema.parse({ schemaVersion: 1, projectId: project.id, workspace: project.workspace,
+    descriptor: project.descriptor, descriptorHash: project.descriptorHash, unrealRoot: project.unrealRoot,
+    generation: project.generation + 1, permissions });
+  const temp = confined(project.workspace, join(project.privateDirectory, 'grant-' + randomUUID() + '.tmp'));
+  writeFileSync(temp, marshal(grant), { flag: 'wx' });
+  renameSync(temp, project.grantFile);
+  return { projectId: project.id, generation: grant.generation, permissions };
+}
+
+function sameTransform(a, b) {
+  return ['position', 'rotation', 'scale'].every(key => a[key].every((v, i) => Math.abs(v - b[key][i]) < 0.001));
+}
+
+function expectedLevels(prior, changes) {
+  const expected = structuredClone(prior);
+  for (const change of changes) {
+    if (change.kind === 'create_level') {
+      if (expected[change.levelId]) reject('RESOURCE_EXISTS', 'Level ID already registered');
+      expected[change.levelId] = { levelId: change.levelId, package: levelPath(change.levelId), actors: [] };
+      continue;
+    }
+    const level = expected[change.levelId];
+    if (!level) reject('UNKNOWN_RESOURCE', 'Level is not builder managed');
+    const found = level.actors.find(actor => actor.actorId === change.actorId);
+    if (change.kind === 'place_cube') {
+      if (Object.values(expected).some(report => report.actors.some(actor => actor.actorId === change.actorId))) {
+        reject('RESOURCE_EXISTS', 'Actor ID is already registered');
+      }
+      level.actors.push({ actorId: change.actorId, mesh: '/Engine/BasicShapes/Cube.Cube', transform: change.transform });
+    } else {
+      if (!found) reject('UNKNOWN_RESOURCE', 'Actor is not registered in this level');
+      found.transform = change.transform;
+    }
+  }
+  return expected;
+}
+
+function validateReports(expected, actual, ids) {
+  if (actual.length !== ids.length) throw new Error('Editor reports missing level');
+  const result = structuredClone(expected);
+  for (const id of ids) {
+    const target = expected[id], observed = actual.find(row => row.levelId === id);
+    if (!observed || observed.package !== levelPath(id) || observed.actors.length !== target.actors.length
+        || observed.totalActors !== (target.totalActors === undefined ? target.actors.length
+          : target.totalActors + target.actors.filter(a => !a.engineGuid).length)) {
+      throw new Error('Level composition differs from expected state');
+    }
+    for (const actor of target.actors) {
+      const verified = observed.actors.find(row => row.actorId === actor.actorId);
+      if (!verified || (actor.engineGuid && verified.engineGuid !== actor.engineGuid)
+          || actor.mesh !== verified.mesh || !sameTransform(actor.transform, verified.transform)) {
+        throw new Error('Actor identity, mesh or transform differs');
+      }
+    }
+    if (new Set(observed.actors.map(a => a.engineGuid)).size !== observed.actors.length) throw new Error('Duplicate actor GUID');
+    result[id] = observed;
+  }
+  return result;
+}
+
+export class UnrealProject {
+  constructor(grantFile, { readOnly = false, timeoutMs = 180_000, publisher = publishResource } = {}) {
+    this.project = loadGrant(grantFile);
+    this.readOnly = readOnly;
+    this.timeoutMs = timeoutMs;
+    this.publisher = publisher;
+    this.active = new Map();
+    this.ownerId = randomUUID();
+    this.db = new DatabaseSync(confined(this.project.workspace, join(this.project.privateDirectory, 'state.sqlite'), true));
+    this.lock = new DatabaseSync(confined(this.project.workspace, join(this.project.privateDirectory, 'lock.sqlite'), true));
+    this.db.exec('PRAGMA synchronous=FULL; PRAGMA busy_timeout=1000');
+    if (!this.db.prepare('SELECT 1 FROM state WHERE project_id=?').get(this.project.id)) throw new Error('Unreal journal identity mismatch');
+  }
+
+  close() { this.db.close(); this.lock.close(); }
+  state() { return this.db.prepare('SELECT * FROM state WHERE project_id=?').get(this.project.id); }
+  pending() { return this.db.prepare("SELECT * FROM operations WHERE status IN ('staging','publishing')").get(); }
+  authorize(projectId, ...required) {
+    const live = loadGrant(this.project.grantFile);
+    if (projectId !== this.project.id || live.id !== this.project.id || live.generation !== this.project.generation
+        || marshal(live.permissions) !== marshal(this.project.permissions)
+        || required.some(key => !live.permissions[key] || (this.readOnly && ['write', 'rollback'].includes(key)))) {
+      reject('UNAUTHORIZED', 'Local Unreal grant does not authorize this action');
+    }
+  }
+  async locked(callback) {
+    if (this.busy) reject('BUSY', 'Project operation is active');
+    try { this.lock.exec('BEGIN IMMEDIATE'); } catch { reject('BUSY', 'Another process owns the project'); }
+    this.busy = true;
+    try { return await callback(); } finally { this.busy = false; this.lock.exec('ROLLBACK'); }
+  }
+  observe() { return inventory(this.project.workspace, this.project.descriptor); }
+  ready() {
+    if (this.pending()) reject('RECOVERY_REQUIRED', 'Prior operation requires local reconciliation');
+    const state = this.state();
+    if (!equalInventory(this.observe(), parse(state.inventory))) reject('EXTERNAL_CHANGE', 'Authorized resource inventory changed');
+    return state;
+  }
+  directory(id) {
+    return confined(this.project.workspace, join(this.project.privateDirectory, 'operations', id));
+  }
+  describe(projectId) {
+    this.authorize(projectId, 'read');
+    const state = this.state();
+    return { projectId, revision: state.revision, engineVersion: '5.9.0-61469031', pending: Boolean(this.pending()),
+      capabilities: permissions.filter(key => this.project.permissions[key] && !(this.readOnly && ['write', 'rollback'].includes(key))),
+      levels: Object.keys(parse(state.levels)).sort() };
+  }
+  evidence(projectId, operationId) {
+    this.authorize(projectId, 'read');
+    const row = this.db.prepare('SELECT status,checkpoint,expected,evidence,error,result FROM operations WHERE id=?').get(operationId);
+    if (!row) reject('NOT_FOUND', 'Operation is unknown');
+    const hasLeases = this.db.prepare("SELECT 1 FROM sqlite_master WHERE name='operation_leases'").get();
+    const lease = hasLeases ? this.db.prepare('SELECT started_at,expires_at,pid,cancellation_requested FROM operation_leases WHERE operation_id=?').get(operationId) : null;
+    return { status: row.status, checkpointId: row.checkpoint, expectedRevision: row.expected, lease: lease ?? null,
+      evidence: row.evidence ? parse(row.evidence) : null, result: row.result ? parse(row.result) : null, error: row.error };
+  }
+  async stage(state, directory) {
+    const stage = join(directory, 'stage');
+    mkdirSync(stage);
+    copySnapshot(this.project.workspace, stage, parse(state.inventory));
+    if (!equalInventory(this.observe(), parse(state.inventory))) reject('EXTERNAL_CHANGE', 'Project changed while staging');
+    return stage;
+  }
+  async invoke(stage, directory, label, request, signal, track = false) {
+    return runProductionEditor(this.project, join(stage, this.project.descriptor), join(directory, label), request,
+      { signal, timeoutMs: this.timeoutMs, onProcess: track ? pid => {
+        this.db.prepare('UPDATE operations SET pid=? WHERE id=?').run(pid, request.operation_id);
+        this.db.prepare('UPDATE operation_leases SET pid=?,expires_at=? WHERE operation_id=? AND owner_id=?')
+          .run(pid, Date.now() + this.timeoutMs + 60_000, request.operation_id, this.ownerId);
+      } : undefined });
+  }
+  async inspect(projectId, levelIds = []) {
+    this.authorize(projectId, 'read', 'execute');
+    return this.locked(async () => {
+      const state = this.ready();
+      const prior = parse(state.levels);
+      if (levelIds.some(id => !prior[id])) reject('UNKNOWN_RESOURCE', 'Level is not builder managed');
+      const id = randomUUID(), directory = this.directory(id);
+      mkdirSync(directory);
+      const stage = await this.stage(state, directory);
+      const report = await this.invoke(stage, directory, 'inspect', { operation_id: id, action: 'inspect', changes: [], level_ids: levelIds });
+      if (!equalInventory(inventory(stage, this.project.descriptor), parse(state.inventory))
+          || !equalInventory(this.observe(), parse(state.inventory))) reject('EXTERNAL_CHANGE', 'Inventory changed during inspection');
+      this.authorize(projectId, 'read', 'execute');
+      validateReports(prior, report.levels, levelIds);
+      return { ...this.describe(projectId), assets: report.assets, levels: report.levels };
+    });
+  }
+  cancel(projectId, operationId) {
+    this.authorize(projectId, 'write', 'execute');
+    const controller = this.active.get(operationId);
+    if (!controller) reject('NOT_ACTIVE', 'Operation is not active in this server');
+    this.db.prepare('UPDATE operation_leases SET cancellation_requested=? WHERE operation_id=? AND owner_id=?')
+      .run(Date.now(), operationId, this.ownerId);
+    controller.abort();
+    return { operationId, cancellationRequested: true };
+  }
+  async apply(raw) {
+    const request = applyRequest.parse(raw);
+    this.authorize(request.projectId, 'read', 'write', 'execute');
+    return this.locked(async () => {
+      const replay = this.replay(request.operationId, request);
+      if (replay) return replay;
+      const state = this.ready();
+      if (state.revision !== request.expectedRevision) reject('STALE_REVISION', 'Project revision changed');
+      const before = parse(state.inventory), prior = parse(state.levels);
+      const expected = expectedLevels(prior, request.changes);
+      const ids = [...new Set(request.changes.map(change => change.levelId))].sort();
+      for (const change of request.changes) if (change.kind === 'create_level' && before[levelFile(change.levelId)]) {
+        reject('RESOURCE_EXISTS', 'Unmanaged package already occupies the target');
+      }
+      const allowed = ids.map(levelFile);
+      for (const file of allowed) {
+        const stem = file.slice(0, -5).toLowerCase();
+        const external = stem.replace('content/', 'content/__externalactors__/');
+        const objects = stem.replace('content/', 'content/__externalobjects__/');
+        if (Object.keys(before).some(name => {
+          const path = name.toLowerCase();
+          return (path.startsWith(stem + '.') && path !== file.toLowerCase())
+            || path.startsWith(external + '/') || path.startsWith(objects + '/');
+        })) reject('UNSUPPORTED_PACKAGE', 'External actor/object packages or sidecars are unsupported');
+      }
+      const directory = this.begin(request, state);
+      const controller = new AbortController();
+      this.active.set(request.operationId, controller);
+      try {
+        const backup = join(directory, 'before'); mkdirSync(backup);
+        copySnapshot(this.project.workspace, backup, Object.fromEntries(allowed.filter(name => before[name]).map(name => [name, before[name]])));
+        const stage = await this.stage(state, directory);
+        const report = await this.invoke(stage, directory, 'apply', { operation_id: request.operationId, action: 'apply',
+          changes: request.changes, level_ids: [] }, controller.signal, true);
+        const candidate = inventory(stage, this.project.descriptor);
+        const delta = changedResources(before, candidate);
+        if (!delta.length || delta.some(name => !allowed.includes(name)) || allowed.some(name => !candidate[name])) {
+          throw new Error('Editor modified resources outside the approved package set');
+        }
+        const first = validateReports(expected, report.levels, ids);
+        const reopened = await this.invoke(stage, directory, 'reopen', { operation_id: request.operationId, action: 'inspect',
+          changes: [], level_ids: ids }, controller.signal, true);
+        const verified = validateReports(first, reopened.levels, ids);
+        if (!equalInventory(candidate, inventory(stage, this.project.descriptor))) throw new Error('Candidate changed on reopening');
+        controller.signal.throwIfAborted();
+        this.authorize(request.projectId, 'read', 'write', 'execute');
+        return this.publish(request, state, stage, candidate, verified, { engineVersion: reopened.engine_version,
+          levels: reopened.levels, resources: delta.map(name => ({ name, before: before[name] ?? null, after: candidate[name] ?? null })) });
+      } catch (error) { this.fail(request.operationId, before); throw error instanceof BridgeError ? error : new BridgeError('OPERATION_FAILED', 'Staged editor operation failed; inspect durable evidence'); }
+      finally { this.active.delete(request.operationId); }
+    });
+  }
+  replay(id, request) {
+    const row = this.db.prepare('SELECT * FROM operations WHERE id=?').get(id);
+    if (!row) return null;
+    if (row.request !== marshal(request)) reject('ID_CONFLICT', 'Operation ID is already used');
+    if (row.status === 'committed') return { ...parse(row.result), replayed: true };
+    reject(row.status === 'failed' ? 'TERMINAL_OPERATION' : 'RECOVERY_REQUIRED', 'Operation requires a new ID after local reconciliation');
+  }
+  begin(request, state) {
+    assertEditorIdle();
+    const directory = this.directory(request.operationId);
+    mkdirSync(directory);
+    this.db.prepare(`INSERT INTO operations (id,request,checkpoint,expected,status,before_inventory,before_levels)
+      VALUES (?,?,?,?,'staging',?,?)`).run(request.operationId, marshal(request), randomUUID(), state.revision, state.inventory, state.levels);
+    this.db.exec(leaseSchema);
+    const now = Date.now();
+    this.db.prepare('INSERT INTO operation_leases(operation_id,owner_id,started_at,expires_at) VALUES (?,?,?,?)')
+      .run(request.operationId, this.ownerId, now, now + 2 * this.timeoutMs + 60_000);
+    return directory;
+  }
+  publish(request, state, candidateRoot, after, levels, evidence, required = ['read', 'write', 'execute']) {
+    const before = parse(state.inventory);
+    assertEditorIdle();
+    this.authorize(request.projectId, ...required);
+    const lease = this.db.prepare('SELECT * FROM operation_leases WHERE operation_id=?').get(request.operationId);
+    if (!lease || lease.owner_id !== this.ownerId || lease.expires_at <= Date.now() || lease.cancellation_requested) {
+      reject('RECOVERY_REQUIRED', 'Operation ownership or publication lease is no longer valid');
+    }
+    if (!equalInventory(before, this.observe())) reject('EXTERNAL_CHANGE', 'Live project changed before publication');
+    const row = this.db.prepare('SELECT checkpoint FROM operations WHERE id=?').get(request.operationId);
+    this.db.prepare("UPDATE operations SET status='publishing',after_inventory=?,after_levels=?,evidence=?,pid=NULL WHERE id=?")
+      .run(marshal(after), marshal(levels), marshal(evidence), request.operationId);
+    for (const name of changedResources(before, after)) {
+      this.authorize(request.projectId, ...required);
+      assertEditorIdle();
+      this.publisher(this.project.workspace, this.project.privateDirectory, candidateRoot, name, before[name], after[name]);
+    }
+    assertEditorIdle();
+    if (!equalInventory(after, this.observe())) reject('RECOVERY_REQUIRED', 'Live inventory differs from verified candidate');
+    const result = { projectId: request.projectId, operationId: request.operationId, revision: state.revision + 1,
+      checkpointId: row.checkpoint, replayed: false, ...evidence };
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      this.db.prepare('UPDATE state SET revision=?,inventory=?,levels=? WHERE project_id=?')
+        .run(result.revision, marshal(after), marshal(levels), request.projectId);
+      this.db.prepare("UPDATE operations SET status='committed',result=?,error=NULL WHERE id=?").run(marshal(result), request.operationId);
+      this.db.exec('COMMIT');
+    } catch (error) { this.db.exec('ROLLBACK'); throw error; }
+    return result;
+  }
+  fail(id, before) {
+    const row = this.db.prepare('SELECT status FROM operations WHERE id=?').get(id);
+    // Only an unchanged live inventory with no surviving editor may become terminal.
+    try {
+      assertEditorIdle();
+      if (row.status === 'staging' && equalInventory(before, this.observe())) {
+        this.db.prepare("UPDATE operations SET status='failed',pid=NULL,error='Staged invocation failed; live resources unchanged' WHERE id=?").run(id);
+        return;
+      }
+    } catch { /* leave the fence intact */ }
+    this.db.prepare("UPDATE operations SET error='Local recovery required' WHERE id=?").run(id);
+  }
+  async rollback(raw) {
+    const request = rollbackRequest.parse(raw);
+    this.authorize(request.projectId, 'read', 'rollback');
+    return this.locked(async () => {
+      const replay = this.replay(request.operationId, request);
+      if (replay) return replay;
+      const state = this.ready();
+      if (state.revision !== request.expectedRevision) reject('STALE_REVISION', 'Project revision changed');
+      const target = this.db.prepare("SELECT * FROM operations WHERE checkpoint=? AND status='committed'").get(request.checkpointId);
+      if (!target || target.expected + 1 !== state.revision || !equalInventory(parse(target.after_inventory), parse(state.inventory))) {
+        reject('INVALID_CHECKPOINT', 'Only latest verified checkpoint may be restored');
+      }
+      const before = parse(state.inventory), after = parse(target.before_inventory), delta = changedResources(before, after);
+      const directory = this.begin(request, state);
+      try {
+        const backup = join(directory, 'before'); mkdirSync(backup);
+        copySnapshot(this.project.workspace, backup, Object.fromEntries(delta.filter(name => before[name]).map(name => [name, before[name]])));
+        const candidate = join(directory, 'candidate'); mkdirSync(candidate);
+        copySnapshot(join(this.directory(target.id), 'before'), candidate, Object.fromEntries(delta.filter(name => after[name]).map(name => [name, after[name]])));
+        return this.publish(request, state, candidate, after, parse(target.before_levels),
+          { restoredCheckpointId: request.checkpointId, resources: delta.map(name => ({ name, before: before[name] ?? null, after: after[name] ?? null })) },
+          ['read', 'rollback']);
+      } catch { this.fail(request.operationId, before); reject('RECOVERY_REQUIRED', 'Rollback requires local reconciliation'); }
+    });
+  }
+  async recover() {
+    this.authorize(this.project.id, 'read', 'rollback');
+    return this.locked(async () => {
+      assertEditorIdle();
+      const row = this.pending();
+      if (!row) reject('NO_PENDING_OPERATION', 'No operation needs reconciliation');
+      const state = this.state(), before = parse(row.before_inventory), observed = this.observe();
+      if (state.revision !== row.expected || !equalInventory(before, parse(state.inventory))) reject('RECOVERY_CONFLICT', 'Journal baseline changed');
+      if (!equalInventory(before, observed)) {
+        if (!row.after_inventory) reject('RECOVERY_CONFLICT', 'No verified candidate exists');
+        const after = parse(row.after_inventory);
+        for (const name of changedResources(before, observed)) {
+          if (after[name] !== observed[name] || before[name] === after[name]) reject('RECOVERY_CONFLICT', 'Unknown resource change');
+        }
+        const backup = join(this.directory(row.id), 'before');
+        for (const name of changedResources(before, observed)) {
+          if (before[name] && fileDigest(confined(backup, join(backup, name), true)) !== before[name]) {
+            reject('RECOVERY_CONFLICT', 'Checkpoint backup differs from recorded digest');
+          }
+        }
+        for (const name of changedResources(before, observed)) {
+          this.authorize(this.project.id, 'read', 'rollback');
+          publishResource(this.project.workspace, this.project.privateDirectory, backup, name, observed[name], before[name]);
+        }
+      }
+      if (!equalInventory(before, this.observe())) reject('RECOVERY_CONFLICT', 'Restored inventory differs from baseline');
+      this.db.prepare("UPDATE operations SET status='failed',pid=NULL,error='Locally reconciled to prior inventory' WHERE id=?").run(row.id);
+      return { operationId: row.id, revision: state.revision, restored: true };
+    });
+  }
+}

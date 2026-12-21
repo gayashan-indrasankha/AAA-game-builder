@@ -69,6 +69,33 @@ project root. Reinstallation uses the same commands.
 For troubleshooting, confirm Node 24, the exact project root, valid grant and
 host plugin discovery. Uninitialized projects expose only
 `builder_setup_status`. Local memory and production tools use the same core;
-general Unreal project editing and external production executors remain future
-work. The Phase 0 editor bridge remains available through its existing
-fixture-scoped explicit configuration.
+the generalized Unreal bridge supports a bounded content-only project scope.
+The Phase 0 editor bridge remains available through its existing fixture-scoped
+explicit configuration. Mutating external production job executors remain pending.
+
+## Authorized Unreal project
+
+Use the local owner CLI to connect a trusted, content-only Unreal 5.9.0 project.
+The descriptor must already enable PythonScriptPlugin and EditorScriptingUtilities
+and disable ModelContextProtocol, its aggregate/individual toolsets and
+AndroidFileServer. Custom project modules, plugins and Python startup paths are
+unsupported. The CLI never edits the descriptor or enables permissions by default.
+
+```powershell
+node runtime/scripts/unreal-project.mjs register --project "<project root>/<project>.uproject" --unreal-root "<verified UE root>" --read --execute
+node runtime/scripts/unreal-project.mjs codex-config --grant "<project root>/.aaa-unreal/grant.json" --read-only
+```
+
+Review and merge the printed Codex table into the exact trusted project. Claude
+detects the existing Unreal grant at its host project root. Local owner
+`--write` and `--rollback` flags require conscious authorization; to change permissions
+use the local `permissions` command with the complete desired set. Restart sessions
+after permission changes. The `unreal_describe` tool discovers the separately registered
+Unreal project UUID. `unreal_inspect` opens a copy of saved content in the real editor.
+Use only managed level/actor UUIDs and the typed `unreal_apply` operation.
+The controller requires exclusive editor access, builds candidate map packages
+in a private stage, verifies them on a fresh editor invocation and publishes only
+approved resources. The current inventory limits are 4 GiB and 10,000 source files.
+If recovery is required, close all editor processes and review the durable evidence.
+The local owner may run `recover --grant "<grant>" --confirm-exclusive`. Do not
+manually unblock or overwrite an ambiguous resource. Preserve the private journal.

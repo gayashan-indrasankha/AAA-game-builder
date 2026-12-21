@@ -21,13 +21,18 @@ function projectServer(root) {
   const comparable = path => process.platform === 'win32' ? path.toLowerCase() : path;
   if (comparable(workspace) !== comparable(resolve(root))) throw new Error('Noncanonical workspace');
   const file = confined(workspace, join(workspace, '.aaa-builder', 'grant.json'));
+  const unreal = confined(workspace, join(workspace, '.aaa-unreal', 'grant.json'));
+  let memoryReadOnly = true;
   if (existsSync(file)) {
     // The existing local grant is the sole authority. Inspect it read-only before opening writable state.
     const memory = new GameMemory(file, { readOnly: true });
-    const writable = memory.grant.allowProposals || memory.grant.allowJobs;
+    memoryReadOnly = !(memory.grant.allowProposals || memory.grant.allowJobs);
     memory.close();
-    return createServer({ memoryGrant: file, readOnly: !writable });
   }
+  if (existsSync(file) || existsSync(unreal)) return createServer({
+    memoryGrant: existsSync(file) ? file : undefined,
+    unrealGrant: existsSync(unreal) ? unreal : undefined, memoryReadOnly,
+  });
 }
 if (!values['setup-only']) {
   try { server = projectServer(values.workspace); }

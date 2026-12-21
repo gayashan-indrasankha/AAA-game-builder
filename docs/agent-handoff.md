@@ -49,7 +49,7 @@ In the same Codex client, resume the exact thread or session where possible. Ses
 
 ## Current capability and gate
 
-Phase 0 authenticated editor/host feasibility passed for the tested Windows workstation and disposable Unreal 5.9.0 fixture. Phase 1 has a shared local MCP entry point, persistent Game Bible proposal/approval workflow, versioned production plans with dependency-aware local jobs and locally installable development plugins. See `docs/status.md`, `docs/phase0-bridge-validation.md`, `docs/phase1-core.md`, `docs/phase1-production.md` and `docs/phase1-packaging.md` for precise verified scopes. Next implement generalized authorized Unreal project editing and genuine external production executors. Packaged game runtime and AAA quality remain future gates.
+Phase 0 authenticated editor/host feasibility passed for the tested Windows workstation and disposable Unreal 5.9.0 fixture. Phase 1 includes the shared local MCP entry point, persistent Game Bible, approved dependency-aware plans, local plugins and a staged authorized Unreal editor slice for content-only projects, managed maps and engine cubes. See `docs/status.md`, `docs/phase0-bridge-validation.md`, `docs/phase1-core.md`, `docs/phase1-production.md`, `docs/phase1-packaging.md` and `docs/phase1-unreal.md`. Next implement mutating external job attempt/publication fencing, typed plan-bound editor inputs, resource-specific recovery and dependency invalidation. Expand editor operations, then asset and Blender integration. Packaged game runtime and AAA quality remain future gates.
 
 ## Host instructions
 
