@@ -47,4 +47,43 @@ Observed genuine UE 5.9.0 evidence during development:
 - Existing pure-local Game Bible and production suites, actual primitive external production, external fencing including Bible and memory grant revocation, external approval including writer-ancestor side consumers and joins, generalized Unreal production/recovery/permission suite, and authenticated Phase 0 material edit/restoration passed. Fresh direct asset registry and editor recovery suites passed with three fixture meshes available and two explicitly registered for the direct test. The full asset production suite was also repeated on a fresh fixture outside the repository, including actual lost-ack recovery, dependency sequence, shared-material invalidation and map rollback.
 - In the out-of-checkout fixture, another actual committed asset operation lost its acknowledgement when the separate controller exited. A controlled change to its recorded expected revision caused owner recovery to invalidate the job without replaying the mutation or changing the committed live inventory. The test restored the original journal field, retained the invalidated job and preserved the committed editor evidence.
 
-The complete installed-host packaging and regression evidence will be recorded here when verified.
+## v0.1.4 development package builds
+
+Source checkpoint `307e047` was reviewed, committed and synchronized to GitHub after the real source acceptance and regression runs. Independent builds were performed with Node 24.24.0, npm 11.21.3, Python 3.15.3, the pinned MCP SDK 1.32.3 and Zod 4.6.7:
+
+```powershell
+python scripts/build-plugins.py --output dist/0.1.4-final
+python scripts/build-plugins.py --output dist/repro-0.1.4-final
+Compare-Object (Get-Content dist/0.1.4-final/SHA256SUMS) (Get-Content dist/repro-0.1.4-final/SHA256SUMS)
+```
+
+Both builds produced byte-identical archives. Both extracted marketplace inventories passed the offline SHA-256 verifier outside the repository, and the archive scan found no private grants, project databases, logs or game packages. Local archive hashes are:
+
+```text
+ad039b2d75788975746edde75b4192b0ab26ef59b530e509d4389743b5880a53  codex-aaa-game-builder-0.1.4.zip
+7f72fcf67d042ea54ba930cd73259a5cfbe6b44fe1b0125c1a29b147b9cb1652  claude-code-aaa-game-builder-0.1.4.zip
+```
+
+## Installed-host acceptance
+
+The local development v0.1.4 gate passed on desktop-bundled Codex 0.179.0-alpha.5.1 and Claude Code 2.1.346, using the extracted marketplaces and an authorized disposable project in a separate directory outside the repository, with spaces in both paths. The extracted package runtimes had identical file inventories and SHA-256 fingerprints. Both package manifests were discovered by the actual installed hosts.
+
+- Codex native marketplace installation and app-server initialization discovered the production skill and all 27 combined project tools. `unreal_asset_read` returned the exact approved pin. `production_job_run_next` placed the registered mesh in the approved managed map in actual UE 5.9.0, and an identical request replayed the same operation ID and accepted receipt. A foreign-project job request was refused. The same installed package opened a legacy memory-only project initialized by the v0.1.3 package, discovered its 19 tools, read its approved Bible and plan, and denied unauthorized job writes.
+- Claude Code's native marketplace validation and isolated install/uninstall/reinstall passed. A separate local-scope install/reinstall used the existing first-party Claude subscription for a bounded actual session, with API credentials/provider overrides removed from the child environment and built-in tools disabled. The session read the same registry pin and executed the dependency-ready asset-level inspection. Actual stream-json tool results passed the verifier, including both the existing Codex producer receipt and the Claude inspection receipt, identical map fingerprints, registered asset pins and actor records, and the correct persisted editor revision. Local uninstallation preserved the SQLite journals, grants and packages byte-for-byte.
+- Actual Codex uninstall made the plugin absent from app-server discovery. Reinstallation recovered the same accepted job and replayed its original operation without advancing editor state. The shared-state verifier confirmed both distinct external attempts, accepted receipts, actor and asset identities, matching resource digests and no pending operation. Read-only evidence sessions returned `externalVerified:false`. The remaining isolated plugin registration was removed.
+- A separate independent cylinder map inspection succeeded under its own approved plan before the installed-host placement. After both host lifecycle checks, the explicit disposable owner rolled back the host placement checkpoint. Both host jobs invalidated, their historical evidence remained, the independent inspection stayed succeeded, and every other resource digest, including all shared meshes and materials, remained unchanged.
+
+Reproduce the installed workflow after creating a disposable fixture with the `--output-root` option (choose a directory outside the checkout), running the asset production suite, and extracting verified packages. Install and bind the native plugins following [packaging instructions](../packaging/README.md). Use the registered sphere UUID and independent cylinder UUID from the private fixture metadata:
+
+```powershell
+node tests/integration/external-host-fixture.mjs "<memory grant>" "<Unreal grant>" "<sphere UUID>" "<independent cylinder UUID>"
+python tests/integration/plugin-codex.py "<workspace>" "<isolated Codex home>" --external
+python tests/integration/plugin-claude-evidence.py "<private Claude stream-json log>" "<workspace>/external-host-fixture.json" --external
+node tests/integration/asset-host-state.mjs "<workspace>"
+# After lifecycle verification, explicitly test owner rollback on the disposable fixture.
+node tests/integration/asset-host-state.mjs "<workspace>" --rollback
+```
+
+The Claude session invokes only `production_capabilities`, `unreal_asset_read`, `production_job_run_next`, and `production_job_evidence` for the exact fixture IDs, including inspection evidence and prior producer evidence. The native host lifecycle uses the local-scope registration for the disposable project and explicit project binding for Codex. Package archives remain in ignored `dist/0.1.4-final` and `dist/repro-0.1.4-final`. No public release was published. Private fixture state, session logs, local grants and host profiles were excluded from Git and both archives.
+
+**Next gate:** explicit owner-authorized asset version evolution and validated import contracts, including immutable replacement/version lineage, provenance, supported dependency fingerprints and recovery evidence. Blender integration and structured quality validation follow. Phase 1 remains open.

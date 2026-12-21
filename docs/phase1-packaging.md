@@ -1,6 +1,6 @@
 # Phase 1 — local cross-agent plugin packaging
 
-The next package's registered static mesh workflow and schema migration are described in [durable asset-aware production](phase1-asset-production.md).
+The verified local v0.1.4 development package extends the existing lifecycle with the registered static mesh workflow and explicit schema-3 journal migration. See [durable asset-aware production](phase1-asset-production.md) for final archive hashes, actual cross-host production, installed lifecycle, rollback and legacy compatibility evidence. The previous milestone evidence below remains applicable to its tested versions.
 
 The v0.1.3 packaging and combined project binding extend this verified lifecycle with the [durable Unreal production executors](phase1-external-production.md). The relevant project migration requires stopping older sessions and explicit owner activation of the coordinated grant.
 

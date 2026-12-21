@@ -56,7 +56,7 @@ Do not add dummy modules merely to make this tree look complete. Create each imp
 - [x] First durable plan-bound Unreal production scope: managed level creation, cube placement, transform update and actual inspection. Verified external attempt identity, publication fencing, cancellation, stale approval and grant refusal, real interruption and lost-ack recovery, scoped dependency invalidation, and cross-host installed plugin execution.
 - [x] First authorized local asset registry and direct static mesh placement slice with stable owner-approved Bible identity, local material dependencies and real map placement/rollback evidence.
 - [x] Implement plan-bound registered asset placement, transformation and inspection with immutable dependency pins, live fingerprint invalidation and durable recovery. Actual asset-aware job, material drift and interruption tests exercised the initial scope.
-- [ ] Complete reproducible v0.1.4 package builds and installed-host acceptance for the asset-aware production milestone. Final source regressions passed.
+- [x] Complete reproducible v0.1.4 builds and actual installed Codex/Claude asset production, evidence continuity, rollback, reinstall and legacy compatibility acceptance. Final source regressions passed.
 - [ ] Extend supported owner-approved asset version evolution and validated import contracts after the installed-host gate.
 - [ ] Implement asset and Blender capability adapters and structured quality validation relevant to this core gate.
 
