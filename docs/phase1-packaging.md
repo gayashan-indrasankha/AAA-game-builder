@@ -1,5 +1,7 @@
 # Phase 1 — local cross-agent plugin packaging
 
+The verified local v0.1.6 development package integrates the fixed original Blender 5.3.0 geometry adapter, plan-bound review and existing validated Unreal import through explicit schema-6 authorization. Both independent builds and actual Codex 0.180.0-alpha.5.1 / Claude Code 2.1.358 native lifecycle tests passed. See [Blender production](phase1-blender.md) for archive hashes, compatibility and exact cross-host acceptance evidence.
+
 The verified local v0.1.5 development package adds immutable asset versions and owner-approved constrained static mesh OBJ import through an explicit schema-5 migration. Both independent builds and actual Codex 0.180.0-alpha.5.1 / Claude Code 2.1.358 native lifecycle tests passed. See [validated OBJ import](phase1-obj-import.md) for current archive hashes, exact workflow, and installed-host acceptance.
 
 The verified local v0.1.4 development package extends the existing lifecycle with the registered static mesh workflow and explicit schema-3 journal migration. See [durable asset-aware production](phase1-asset-production.md) for final archive hashes, actual cross-host production, installed lifecycle, rollback and legacy compatibility evidence. The previous milestone evidence below remains applicable to its tested versions.
