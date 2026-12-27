@@ -38,7 +38,7 @@ try {
   }
   const actorId = assetId ? id() : null;
   const create = assets.length ? task('unreal.place_static_mesh', revision, [{ kind: 'place_static_mesh', levelId, actorId,
-    assetId, assetVersion: 1, transform: { position: [100, 200, 300], rotation: [0, 15, 0], scale: [1, 1, 1] } }])
+    assetId, assetVersion: assets[0].version, transform: { position: [100, 200, 300], rotation: [0, 15, 0], scale: [1, 1, 1] } }])
     : task('unreal.create_level', revision, [{ kind: 'create_level', levelId }]);
   const inspect = task(assets.length ? 'unreal.inspect_asset_level' : 'unreal.inspect', revision + 1, null, [create.id]);
   const bibleRevision = memory.current().revision;

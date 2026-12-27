@@ -1,5 +1,7 @@
 # Phase 1 — immutable asset version evolution (source checkpoint)
 
+The continuation of this checkpoint is [validated local OBJ import and durable publication](phase1-obj-import.md), which adds schema-5 coordination and an actual constrained source import workflow.
+
 This milestone extends ADR-027 and ADR-028 for trusted static mesh packages already present in the registered project baseline. It prepares the registry and production contracts for future local source import. The validated import adapter and v0.1.5 distribution remain separate acceptance gates.
 
 ## Explicit coordination upgrade

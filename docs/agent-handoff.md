@@ -49,7 +49,7 @@ In the same Codex client, resume the exact thread or session where possible. Ses
 
 ## Current capability and gate
 
-Phase 0 authenticated editor/host feasibility passed for the tested Windows workstation and disposable Unreal 5.9.0 fixture. Phase 1 includes the verified installed-host v0.1.4 packages and a newer source checkpoint for immutable asset versions, owner activation and approved actor upgrade. Review `docs/status.md` and `docs/phase1-asset-versions.md`. Resume with the constrained local source-file import feasibility probe, source snapshot/validation contract, durable staged package-publication/registry recovery, and eventual v0.1.5 installed-host packaging. Blender and structured quality validation follow. Phase 1 is open.
+Phase 0 authenticated editor/host feasibility passed for the tested Windows workstation and disposable Unreal 5.9.0 fixture. Phase 1 includes verified v0.1.4 packages and source checkpoints for immutable asset versions, approved actor upgrades and constrained original OBJ import with durable publication/recovery. Review `docs/status.md` and `docs/phase1-obj-import.md`. Complete final regression and installed-host v0.1.5 packaging acceptance before proceeding to the Blender adapter and structured quality validation. Phase 1 is open.
 
 ## Host instructions
 

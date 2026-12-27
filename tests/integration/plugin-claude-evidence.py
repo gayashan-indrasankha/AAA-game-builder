@@ -4,7 +4,7 @@ import json
 import pathlib
 
 
-def verify(log, fixture, external=False):
+def verify(log, fixture, external=False, obj_import=None):
     ids = json.loads(fixture.read_text(encoding="utf-8"))
     messages = [json.loads(line) for line in log.read_text(encoding="utf-8-sig").splitlines() if line.strip()]
     initialized = next(m for m in messages if m["type"] == "system" and m.get("subtype") == "init")
@@ -27,6 +27,26 @@ def verify(log, fixture, external=False):
                 data = json.loads(raw if isinstance(raw, str) else raw[0]["text"])
                 results.setdefault(calls[item["tool_use_id"]]["name"][len(prefix):], []).append((data, item.get("is_error", False)))
     assert any(m["type"] == "result" and m["subtype"] == "success" and not m["is_error"] for m in messages)
+    if obj_import:
+        if obj_import == "propose":
+            prior, error = results["unreal_asset_read"][0]
+            assert not error and prior["recordDigest"] == ids["first"]["recordDigest"]
+            source, error = results["unreal_asset_source_inspect"][0]
+            assert not error and source["source"] == ids["claudeRequest"]["source"]
+            review, error = results["unreal_asset_import_propose"][0]
+            assert not error and review["status"] == "pending" and review["proposalId"] == ids["claudeRequest"]["proposalId"]
+            assert review["candidate"]["version"] == 2 and review["candidate"]["source"]["digest"] == source["source"]["digest"]
+            assert review["candidate"]["importGeometry"]["triangles"] == source["source"]["geometry"]["triangles"]
+            print("PASS actual installed Claude reads Codex-approved OBJ and stages the distinct version-2 candidate")
+        else:
+            history, error = results["unreal_asset_history"][0]
+            assert not error and [item["recordDigest"] for item in history] == [ids["first"]["recordDigest"], ids["second"]["recordDigest"]]
+            assert [item["selection"] for item in history] == ["historical", "active"]
+            for version, key in ((1, "first"), (2, "second")):
+                record = next(data for data, error in results["unreal_asset_read"] if not error and data["version"] == version)
+                assert record["recordDigest"] == ids[key]["recordDigest"] and record["source"]["digest"] == ids[key]["sourceDigest"]
+            print("PASS actual reinstalled Claude revalidates both immutable imported versions and activation history")
+        return
     if external:
         capabilities, error = results["production_capabilities"][0]
         assert not error and capabilities["externalProject"]["unrealProjectId"] == ids["unrealProjectId"]
@@ -70,5 +90,6 @@ if __name__ == "__main__":
     parser.add_argument("log", type=pathlib.Path)
     parser.add_argument("fixture", type=pathlib.Path)
     parser.add_argument("--external", action="store_true")
+    parser.add_argument("--obj-import", choices=("propose", "read"))
     args = parser.parse_args()
-    verify(args.log, args.fixture, args.external)
+    verify(args.log, args.fixture, args.external, args.obj_import)

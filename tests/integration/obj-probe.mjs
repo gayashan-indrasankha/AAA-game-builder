@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { assertEditorIdle } from '../../bridges/unreal/production-editor.mjs';
+import { registerUnrealProject, UnrealProject } from '../../core/state/unreal-project.mjs';
+const { values } = parseArgs({ options: { 'unreal-root': { type: 'string' } } });
+const root = resolve(values['unreal-root']);
+const workspace = resolve('.phase0-local', 'OBJ Probe ' + randomUUID());
+mkdirSync(join(workspace, 'Content'), { recursive: true });
+mkdirSync(join(workspace, 'SourceAssets'));
+const descriptor = join(workspace, 'Probe.uproject');
+const plugins = { PythonScriptPlugin: true, EditorScriptingUtilities: true, ModelContextProtocol: false,
+  AllToolsets: false, EditorToolset: false, FileSystemToolset: false, ShellToolset: false, AndroidFileServer: false };
+writeFileSync(descriptor, JSON.stringify({ FileVersion: 3, Description: 'Disposable original OBJ probe', Plugins: Object.entries(plugins).map(([Name, Enabled]) => ({ Name, Enabled })) }));
+writeFileSync(join(workspace, 'SourceAssets/Probe.obj'), 'v 10 20 30\nv 110 20 30\nv 10 70 30\nv 10 20 60\nf 1 3 2\nf 1 2 4\nf 2 3 4\nf 3 1 4\n');
+assertEditorIdle();
+const worker = fileURLToPath(new URL('obj-probe.py', import.meta.url)).replaceAll('\\', '/');
+const log = join(workspace, 'probe.log');
+const run = spawnSync(join(root, 'Engine/Binaries/Win64/UnrealEditor-Cmd.exe'), [descriptor, '-run=pythonscript', `-script=${worker}`, '-unattended', '-nop4', '-nullrhi', '-nosplash', '-NoSound', '-NoAnalytics', `-abslog=${log}`], { cwd: workspace, windowsHide: true, stdio: 'ignore', timeout: 180_000 });
+console.log('Probe workspace:', workspace);
+const lines = existsSync(log) ? readFileSync(log, 'utf8').split(/\r?\n/) : [];
+console.log(lines.filter(line => /AAA_PROBE|LogPython: Error|Traceback|AssertionError|AttributeError/.test(line)).slice(-15).join('\n'));
+assert.equal(run.status, 0, 'OBJ probe commandlet failed');
+const observed = JSON.parse(lines.find(line => line.includes('AAA_PROBE ')).split('AAA_PROBE ')[1]);
+assert.equal(observed.vertices, 4);
+assert.equal(observed.triangles, 4);
+assert.equal(observed.lods, 1);
+assert.deepEqual(observed.bounds, { min: [10, -70, 30], max: [110, -20, 60] });
+assert.equal(observed.material, '/Game/AAAAssets/ProbeMaterial.ProbeMaterial');
+assertEditorIdle();
+const grant = registerUnrealProject(descriptor, root, { read: true, execute: true, write: true, rollback: true });
+const project = new UnrealProject(grant.grantFile);
+try {
+  const reopened = await project.locked(async () => {
+    const state = project.ready(), dir = project.directory(randomUUID());
+    mkdirSync(dir);
+    const stage = await project.stage(state, dir);
+    return await project.invoke(stage, dir, 'reopen', { operation_id: randomUUID(), action: 'inspect_assets', changes: [], level_ids: [], asset_packages: ['/Game/AAAAssets/Probe'] });
+  });
+  const [mesh] = reopened.meshReports;
+  assert.equal(mesh.object, observed.object);
+  assert.equal(mesh.vertices, observed.vertices);
+  assert.deepEqual(mesh.bounds, observed.bounds);
+  assert.deepEqual(mesh.materials, [observed.material]);
+  console.log('Independent authenticated reopen:', JSON.stringify(reopened.meshReports));
+} finally { project.close(); }

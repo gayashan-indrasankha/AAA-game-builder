@@ -95,7 +95,7 @@ def apply_transform(actor, value):
     actor.set_actor_scale3d(unreal.Vector(*scale))
 
 
-def mesh_report(package):
+def mesh_report(package, triangles=False):
     require(type(package) is str and re.fullmatch(r"/Game/AAAAssets/[A-Za-z][A-Za-z0-9_]{0,79}", package),
             "Unsupported static mesh package")
     registry = unreal.AssetRegistryHelpers.get_asset_registry()
@@ -129,6 +129,13 @@ def mesh_report(package):
     require(not unknown_scripts, "Unsupported script dependencies: " + ", ".join(unknown_scripts))
     mesh = unreal.load_asset(package)
     require(isinstance(mesh, unreal.StaticMesh), "Static mesh unavailable")
+    report = geometry_report(mesh, package, triangles)
+    require(all(path.split(".")[0] in found for path in report["materials"]), "Material not in registered package graph")
+    report["dependencies"] = [{"package": name, "class": found[name]} for name in sorted(found)]
+    return report
+
+
+def geometry_report(mesh, package, triangles):
     count = mesh.get_num_vertices(0)
     lods = mesh.get_num_lods()
     boxes = mesh.get_bounding_box()
@@ -140,27 +147,79 @@ def mesh_report(package):
         material = slot.get_editor_property("material_interface")
         require(material, "Unresolved material slot")
         path = material.get_path_name()
-        require(path.split(".")[0] in found, "Material not in registered package graph")
         materials.append(path)
     require(materials, "Static mesh has no material slots")
-    return {"package": package, "object": mesh.get_path_name(), "vertices": count, "lods": lods,
-            "bounds": bounds, "materials": materials,
-            "dependencies": [{"package": name, "class": found[name]} for name in sorted(found)]}
+    report = {"package": package, "object": mesh.get_path_name(), "vertices": count, "lods": lods,
+            "bounds": bounds, "materials": materials}
+    if triangles:
+        report["triangles"] = mesh.get_num_triangles(0)
+        require(report["triangles"] > 0, "Missing triangle geometry")
+    return report
+
+
+def import_obj(project_file, package, material_package, source_digest):
+    require(type(package) is str and re.fullmatch(r"/Game/AAAAssets/A_[0-9a-f]{32}_V[1-9][0-9]{0,15}", package), "Invalid version-specific destination")
+    require(type(material_package) is str and re.fullmatch(r"/Game/AAAAssets/[A-Za-z][A-Za-z0-9_]{0,79}", material_package), "Invalid material package")
+    require(type(source_digest) is str and re.fullmatch(r"[0-9a-f]{64}", source_digest), "Invalid source digest")
+    name = package.rsplit("/", 1)[1]
+    source = project_file.parent / "SourceAssets" / (name + ".obj")
+    require(source.resolve(strict=True) == source and source.is_file() and 0 < source.stat().st_size <= 2 * 1024 * 1024,
+            "Invalid staged source path")
+    require(hashlib.sha256(source.read_bytes()).hexdigest() == source_digest, "Staged source digest changed")
+    assets = unreal.get_editor_subsystem(unreal.EditorAssetSubsystem)
+    require(not assets.does_asset_exist(package), "Destination already exists")
+    material = unreal.load_asset(material_package)
+    require(isinstance(material, unreal.Material) and material.get_path_name() == material_package + "." + material_package.rsplit("/", 1)[1],
+            "Expected approved local material")
+    # Pinned to the actual 5.9.0 legacy FbxFactory OBJ feasibility probe.
+    options = unreal.FbxImportUI()
+    for key, value in {"automated_import_should_detect_type": False, "mesh_type_to_import": unreal.FBXImportType.FBXIT_STATIC_MESH,
+                       "import_mesh": True, "import_as_skeletal": False, "import_materials": False,
+                       "import_textures": False, "import_animations": False}.items():
+        options.set_editor_property(key, value)
+    data = options.get_editor_property("static_mesh_import_data")
+    for key, value in {"combine_meshes": True, "auto_generate_collision": False, "generate_lightmap_u_vs": False,
+                       "import_mesh_lo_ds": False, "build_nanite": False, "convert_scene": False,
+                       "convert_scene_unit": False, "force_front_x_axis": False, "import_uniform_scale": 1.0,
+                       "import_translation": unreal.Vector(0, 0, 0), "import_rotation": unreal.Rotator(0, 0, 0)}.items():
+        data.set_editor_property(key, value)
+    task = unreal.AssetImportTask()
+    for key, value in {"filename": str(source), "destination_path": "/Game/AAAAssets", "destination_name": name,
+                       "automated": True, "async_": False, "replace_existing": False, "replace_existing_settings": False,
+                       "save": False, "factory": unreal.FbxFactory(), "options": options}.items():
+        task.set_editor_property(key, value)
+    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+    objects = task.get_objects()
+    require(len(objects) == 1 and isinstance(objects[0], unreal.StaticMesh), "Expected one imported static mesh")
+    mesh = objects[0]
+    require(mesh.get_path_name() == package + "." + name and len(mesh.get_editor_property("static_materials")) == 1,
+            "Imported package or slot scope differs")
+    mesh.set_material(0, material)
+    require(assets.save_loaded_asset(mesh, False), "Imported mesh save failed")
+    require(hashlib.sha256(source.read_bytes()).hexdigest() == source_digest, "Staged source changed during import")
+    # Newly imported package dependency data is not guaranteed to be populated
+    # in this process. Only the independent saved-package reopen supplies it.
+    return geometry_report(mesh, package, True)
 
 
 def run_action(request):
     keys = ("project_file", "project_id", "operation_id", "action", "changes", "level_ids")
-    fields(request, keys + ("asset_packages",) if request.get("action") == "inspect_assets" else
+    fields(request, keys + ("asset_package", "material_package", "source_digest") if request.get("action") == "import_obj" else
+           keys + ("asset_packages",) if request.get("action") in ("inspect_assets", "inspect_import") else
            keys + ("registered_assets",) if "registered_assets" in request else keys)
     identifier(request["project_id"])
     identifier(request["operation_id"])
     actual = Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.get_project_file_path())).resolve(strict=True)
     require(actual == Path(request["project_file"]), "Staged project identity mismatch")
     action, changes, level_ids = request["action"], request["changes"], request["level_ids"]
-    if action == "inspect_assets":
+    if action == "import_obj":
+        require(not changes and not level_ids, "Import cannot change managed levels")
+        return [], [], [import_obj(actual, request["asset_package"], request["material_package"], request["source_digest"])]
+    if action in ("inspect_assets", "inspect_import"):
         packages = request["asset_packages"]
         require(type(packages) is list and 1 <= len(packages) <= 8 and not changes and not level_ids, "Invalid asset inspection")
-        return [], [], [mesh_report(package) for package in packages]
+        require(action != "inspect_import" or len(packages) == 1, "Expected one imported package")
+        return [], [], [mesh_report(package, action == "inspect_import") for package in packages]
     require(action in ("inspect", "apply") and type(changes) is list and type(level_ids) is list
             and len(changes) <= 8 and len(level_ids) <= 8, "Invalid request shape")
     require(all(identifier(value) for value in level_ids) and len(set(level_ids)) == len(level_ids), "Invalid level IDs")
@@ -280,7 +339,7 @@ def main():
     try:
         output["assets"], output["levels"], meshes = run_action(request)
         if meshes is not None:
-            output["meshReports"] = meshes
+            output["importReports" if request["action"] == "import_obj" else "meshReports"] = meshes
         output["ok"] = True
     except Exception as error:
         unreal.log_warning(f"AAA production worker: {error}")

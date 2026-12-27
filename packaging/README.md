@@ -143,19 +143,65 @@ node runtime/scripts/asset-registry.mjs register --memory-grant "<project root>/
 ```
 
 Use the actual current editor and Bible revisions when reviewing registration.
-Existing verified registrations remain version 1. Read the exact record through
+Existing verified registrations retain their original version. Read the exact record through
 `unreal_asset_read`. Version-2 external contracts require `assets` entries with
 `assetId`, `version`, `recordDigest`, `provenance` (from `canon.provenance`)
 and `dependencies` copied from the verified record. Include every affected
 registered asset as a declared Bible input, including pre-existing actors in
-the target levels. Use the four asset executors advertised by
+the target levels. Use the asset executors advertised by
 `production_capabilities`. Registered-asset inspection has `operation.kind`
 `inspect_assets` and an empty `levelIds` array.
 
 Owner approval of the first asset-aware plan advances production journal
 metadata to schema 3. Older packaged runtime versions cannot open the upgraded
-production journal. Stop them before migration. No automatic import, asset
-replacement, provenance adoption, texture dependency, or external artifact reuse
-is enabled. Shared mesh and material packages remain read-only. Drift can
+production journal. Stop them before migration. Shared registered mesh and material packages remain immutable. Drift can
 invalidate approved artifacts and downstream work; review the recorded job
 status and resolve ambiguous project inventory through the local owner workflow.
+
+### Owner-approved asset versions and local OBJ imports
+
+Stop existing host sessions and explicitly upgrade both same-root journals.
+This preserves project permissions and advances grant revisions. The bundled
+runtime supports existing trusted package version proposals under schema 4 and
+the validated local OBJ workflow under schema 5:
+
+```powershell
+node runtime/scripts/unreal-project.mjs enable-asset-imports --grant "<project root>/.aaa-unreal/grant.json" --memory-grant "<project root>/.aaa-builder/grant.json"
+```
+
+Place the owner-authorized geometry in the project-local `SourceAssets`
+directory as a single `.obj` file. The constrained profile accepts ASCII vertex
+and positive triangular face records and comments, with up to 2 MiB, 10,000
+vertices and 20,000 triangles. Use centimeters and OBJ axes X/Y/Z. The verified
+Unreal import maps them to X/-Y/Z. MTL, UV/normal records, linked files, textures
+and additional importer settings are outside the supported profile. Choose a
+trusted existing project-local Material under `/Game/AAAAssets`.
+
+Discover `unreal_asset_source_inspect` and `unreal_asset_import_propose`. The
+source tool returns exact geometry, bounds, source digest, material digest and
+current revisions. A proposal binds stable asset ID, version and current active
+parent, approved Bible revision and that exact source/material evidence. The
+destination is a unique version-specific package. It is staged and independently
+reopened without modifying live packages. Review the exact candidate through
+`unreal_asset_version_proposals`, then use the local owner CLI:
+
+```powershell
+node runtime/scripts/asset-registry.mjs approve-import --memory-grant "<memory grant>" --unreal-grant "<Unreal grant>" --proposal "<proposal UUID>" --proposal-digest "<reviewed SHA-256>" --operation "<new publication UUID>" --approve
+```
+
+The owner may use `reject-import` with the proposal UUID and digest. A successful
+approval of an initial version selects version 1. Later approved versions require
+the explicit `activate-version` command with the exact record digest, version,
+expected active version and current Bible/editor revisions. Existing actors keep
+their exact historical version, while new placements require the active version.
+For version 2 and above, production asset pins also include the exact `object`
+reference. The plan-bound `unreal.upgrade_static_mesh` executor requires both
+source and current destination pins and owner-approved actor scope.
+
+If the import operation is pending, the local owner uses the existing
+`recover --confirm-exclusive` workflow after verifying editor exclusivity. A
+known uncommitted package is removed to restore the prior baseline. A committed
+publication is replayable using the exact original approval operation ID. Keep
+private snapshots and historical packages. Generic checkpoint rollback applies
+to managed maps and refuses committed asset package removal. Both hosts use the
+same local registry.

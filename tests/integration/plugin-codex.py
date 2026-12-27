@@ -10,7 +10,7 @@ import time
 import uuid
 
 
-def exercise(workspace, home, absent=False, unreal=False, external=False):
+def exercise(workspace, home, absent=False, unreal=False, external=False, obj_import=None):
     env = dict(os.environ, CODEX_HOME=str(home))
     process = subprocess.Popen(["codex.exe", "app-server", "--stdio", "--strict-config"],
                                cwd=workspace, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -36,7 +36,7 @@ def exercise(workspace, home, absent=False, unreal=False, external=False):
         nonlocal counter
         counter += 1
         send({"id": counter, "method": method, "params": params})
-        deadline = time.monotonic() + (450 if external else 90)
+        deadline = time.monotonic() + (450 if external or obj_import else 90)
         while True:
             msg = messages.get(timeout=max(0, deadline - time.monotonic()))
             if msg is None:
@@ -78,6 +78,38 @@ def exercise(workspace, home, absent=False, unreal=False, external=False):
                 assert not reply.get("isError"), reply
             return data
 
+        if obj_import:
+            ids = json.loads((workspace / "obj-host-fixture.json").read_text())
+            editor_id = ids["unrealProjectId"]
+            assert "unreal_asset_source_inspect" in server["tools"] and "unreal_asset_import_propose" in server["tools"]
+            assert not any("approve_import" in name for name in server["tools"])
+            if obj_import == "propose":
+                proposal = ids["codexRequest"]
+                source = call("unreal_asset_source_inspect", {"projectId": editor_id, "sourcePath": proposal["source"]["path"],
+                                                                "materialPackage": proposal["materialPackage"]})
+                assert source["source"] == proposal["source"] and source["materialDigest"] == proposal["materialDigest"]
+                request_args = {"projectId": editor_id, **proposal}
+                review = call("unreal_asset_import_propose", request_args)
+                assert review["status"] == "pending" and review["candidate"]["version"] == proposal["version"]
+                assert review["candidate"]["source"]["digest"] == proposal["source"]["digest"]
+                assert review["candidate"]["importGeometry"]["triangles"] == proposal["source"]["geometry"]["triangles"]
+                replay = call("unreal_asset_import_propose", request_args)
+                assert replay["replayed"] and replay["proposalDigest"] == review["proposalDigest"]
+                call("unreal_asset_source_inspect", {"projectId": str(uuid.uuid4()), "sourcePath": proposal["source"]["path"],
+                                                     "materialPackage": proposal["materialPackage"]}, "UNAUTHORIZED")
+                print("PASS actual installed Codex staged original OBJ, verified geometry and idempotent owner-review proposal")
+            else:
+                history = call("unreal_asset_history", {"projectId": editor_id, "assetId": ids["assetId"]})
+                assert [item["recordDigest"] for item in history] == [ids["first"]["recordDigest"], ids["second"]["recordDigest"]]
+                assert [item["selection"] for item in history] == ["historical", "active"]
+                for version, key in ((1, "first"), (2, "second")):
+                    record = call("unreal_asset_read", {"projectId": editor_id, "assetId": ids["assetId"], "version": version})
+                    assert record["recordDigest"] == ids[key]["recordDigest"] and record["source"]["digest"] == ids[key]["sourceDigest"]
+                replay = call("unreal_asset_import_propose", {"projectId": editor_id, **ids["codexRequest"]})
+                assert replay["replayed"] and replay["status"] == "approved"
+                print("PASS actual reinstalled Codex reads both committed immutable OBJ versions and replays reviewed proposal")
+            return
+
         if external:
             ids = json.loads((workspace / "external-host-fixture.json").read_text())
             capabilities = call("production_capabilities", {"projectId": ids["projectId"]})
@@ -85,8 +117,10 @@ def exercise(workspace, home, absent=False, unreal=False, external=False):
             expected = {"unreal.create_level", "unreal.place_cube", "unreal.set_transform", "unreal.inspect"}
             if capabilities["externalProject"]["coordinationVersion"] >= 3:
                 expected.update({"unreal.place_static_mesh", "unreal.set_asset_transform", "unreal.inspect_asset_level", "unreal.inspect_registered_assets"})
+            if capabilities["externalProject"]["coordinationVersion"] >= 4:
+                expected.add("unreal.upgrade_static_mesh")
             if ids.get("asset"):
-                registered = call("unreal_asset_read", {"projectId": ids["unrealProjectId"], "assetId": ids["asset"]["assetId"], "version": 1})
+                registered = call("unreal_asset_read", {"projectId": ids["unrealProjectId"], "assetId": ids["asset"]["assetId"], "version": ids["asset"]["version"]})
                 assert registered["recordDigest"] == ids["asset"]["recordDigest"]
             assert {item["executor"] for item in capabilities["executors"] if item.get("available")} == expected
             request_args = {"projectId": ids["projectId"], "planId": ids["planId"], "planRevision": 0,
@@ -147,5 +181,6 @@ if __name__ == "__main__":
     parser.add_argument("--absent", action="store_true")
     parser.add_argument("--unreal", action="store_true")
     parser.add_argument("--external", action="store_true")
+    parser.add_argument("--obj-import", choices=("propose", "read"))
     args = parser.parse_args()
-    exercise(args.workspace.resolve(), args.home.resolve(), args.absent, args.unreal, args.external)
+    exercise(args.workspace.resolve(), args.home.resolve(), args.absent, args.unreal, args.external, args.obj_import)

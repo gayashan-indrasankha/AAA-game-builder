@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { registeredAssetId, assetVersion, assetVersionProposal } from '../core/schemas/asset-registry.mjs';
+import { registeredAssetId, assetVersion, assetVersionProposal, importProposal, objSourcePath, meshPackage } from '../core/schemas/asset-registry.mjs';
+import { AssetImporter } from '../core/state/asset-import.mjs';
 import { toolResult } from './tool-result.mjs';
 
 export function registerAssetTools(server, registry) {
@@ -22,6 +23,18 @@ export function registerAssetTools(server, registry) {
     ({ projectId, ...request }) => toolResult(() => {
       registry.authorize(projectId, 'read');
       return registry.proposeVersion(request);
+    }));
+  }
+  if (registry.unreal.project.schemaVersion >= 5) {
+    const importer = new AssetImporter(registry);
+    server.registerTool('unreal_asset_source_inspect', { description: 'Inspect a confined geometry-only OBJ and the selected existing local material fingerprint.',
+      inputSchema: z.strictObject({ projectId: registeredAssetId, sourcePath: objSourcePath, materialPackage: meshPackage }), annotations: { readOnlyHint: true } },
+    ({ projectId, sourcePath, materialPackage }) => toolResult(() => importer.inspectSource(projectId, sourcePath, materialPackage)));
+    server.registerTool('unreal_asset_import_propose', { description: 'Stage and independently reopen one constrained local OBJ candidate for digest-bound owner review. Live packages are unchanged during proposal.',
+      inputSchema: importProposal.extend({ projectId: registeredAssetId }), annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true } },
+    ({ projectId, ...request }, extra) => toolResult(() => {
+      registry.authorize(projectId, 'read');
+      return importer.propose(request, { signal: extra?.signal });
     }));
   }
 }

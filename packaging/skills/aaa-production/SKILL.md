@@ -33,4 +33,20 @@ and any planned placement. Use `unreal.place_static_mesh`,
 `unreal.inspect_registered_assets` only if advertised as available. Asset-only
 inspection uses an empty level list. Resolve stale or missing asset evidence
 through local owner review. Keep asset pins and operation inputs unchanged after
-approval. Blender integration remains upcoming.
+approval. For versions above 1 include the exact `object` reference. New placements
+require the active version; a plan-bound actor upgrade requires both historical
+and current pins and explicit owner approval.
+
+With schema-5 coordination, prepare an original or owner-authorized geometry-only
+OBJ under the project's `SourceAssets` directory. Use only the constrained
+profile documented in the bundled README. Call `unreal_asset_source_inspect`
+with the confined path and reviewed existing local material package. Copy its
+exact source geometry, SHA-256, material digest and current revision into
+`unreal_asset_import_propose` with stable asset/proposal IDs, intended version
+and expected active version (zero for the first registration). Inspect the
+resulting immutable candidate and proposal digest. The local owner alone may
+approve publication and explicitly activate later versions. Keep private source
+snapshots and historical packages intact. Review pending operations and ask the
+owner to reconcile interrupted publication before a fresh request. Never retry
+an uncertain import with a different operation ID or bypass source validation.
+Blender integration remains upcoming.

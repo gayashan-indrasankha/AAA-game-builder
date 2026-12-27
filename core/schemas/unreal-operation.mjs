@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { UUID } from './identity.mjs';
-import { meshReport, objectReference, assetVersion } from './asset-registry.mjs';
+import { meshReport, importGeometryReport, objectReference, assetVersion } from './asset-registry.mjs';
 
 export const unrealId = z.string().regex(UUID);
 export const unrealRevision = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
@@ -44,4 +44,5 @@ export const workerResult = z.strictObject({
   ok: z.boolean(), error: z.string().nullable(), assets: z.array(assetReport).max(5000),
   levels: z.array(levelReport).max(8),
   meshReports: z.array(meshReport).max(8).optional(),
+  importReports: z.array(importGeometryReport).max(1).optional(),
 });

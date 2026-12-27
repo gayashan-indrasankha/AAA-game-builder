@@ -29,7 +29,7 @@ export class ProductionStore {
     const writable = !memory.readOnly && (memory.grant.allowProposals || memory.grant.allowJobs);
     const hasSchema = () => Boolean(this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='production_meta'").get());
     const checkSchema = () => {
-      if (![1, 2, 3, 4].includes(schemaVersion(this.db))) {
+      if (![1, 2, 3, 4, 5].includes(schemaVersion(this.db))) {
         reject('UNSUPPORTED_SCHEMA', 'Production journal version is not supported');
       }
     };

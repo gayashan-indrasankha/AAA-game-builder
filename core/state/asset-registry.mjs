@@ -3,9 +3,10 @@ import { mkdirSync, lstatSync, readdirSync } from 'node:fs';
 import { join, dirname, basename } from 'node:path';
 import { BridgeError } from './phase0-project.mjs';
 import { confined } from './confined-path.mjs';
-import { equalInventory, inventory, fileDigest } from './unreal-inventory.mjs';
+import { changedResources, equalInventory, inventory, fileDigest } from './unreal-inventory.mjs';
 import { registerAssetRequest, registeredAssetId, meshReport, bindingForAsset, assetVersion, assetVersionProposal,
   assetVersionDecision, assetVersionActivation, compareAssetVersions } from '../schemas/asset-registry.mjs';
+import { verifyObjSnapshot } from './obj-source.mjs';
 
 const reject = (code, message) => { throw new BridgeError(code, message); };
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -29,7 +30,7 @@ const versionSchema = `
 // Existing project-local static mesh packages are immutable resources here.
 // Physical package files are confined and fingerprinted; script package names
 // are fixed engine-module references rather than file-backed assets.
-function dependencyFile(project, name) {
+export function dependencyFile(project, name) {
   const root = join(project.workspace, 'Content');
   const prefix = '/Game/';
   if (!name.startsWith(prefix)) reject('UNSUPPORTED_PACKAGE', 'Dependency has no supported package mount');
@@ -88,14 +89,39 @@ export class AssetRegistry {
     if (digest(record) !== row.digest || record.assetId !== assetId || record.version !== version || row.package !== record.package) {
       reject('ASSET_INTEGRITY', 'Registry record identity or fingerprint changed');
     }
-    if (version > 1) {
-      const { ownerApprovedAt, proposalDigest, ...candidate } = record;
-      const review = this.db.prepare('SELECT * FROM asset_version_proposals WHERE id=?').get(row.proposal_id);
-      if (candidate.lineage?.parentVersion >= version || candidate.lineage?.proposalId !== row.proposal_id
+    const imported = record.source?.kind === 'local_obj';
+    if (imported && this.unreal.project.schemaVersion < 5) reject('ASSET_UPGRADE_REQUIRED', 'Imported registry requires its upgraded grant');
+    if (version > 1 || imported) {
+      const { ownerApprovedAt, proposalDigest, publicationOperationId, publishedEditorRevision, ...candidate } = record;
+      const proposalId = version === 1 ? candidate.lineage?.proposalId : row.proposal_id;
+      const review = this.db.prepare('SELECT * FROM asset_version_proposals WHERE id=?').get(proposalId);
+      if (candidate.lineage?.parentVersion >= version || candidate.lineage?.proposalId !== proposalId
         || review?.status !== 'approved' || proposalDigest !== review.digest || ownerApprovedAt !== review.decided_at
         || serialize(candidate) !== review.candidate || digest({ request: parse(review.request), candidate }) !== proposalDigest
-        || this.row(assetId, candidate.lineage.parentVersion)?.digest !== candidate.lineage.parentRecordDigest) {
+        || (version === 1 ? candidate.lineage.parentVersion !== 0 || candidate.lineage.parentRecordDigest !== null
+          : this.row(assetId, candidate.lineage.parentVersion)?.digest !== candidate.lineage.parentRecordDigest)) {
         reject('ASSET_INTEGRITY', 'Version approval or parent lineage changed');
+      }
+      if (imported) {
+        const operation = this.db.prepare('SELECT * FROM operations WHERE id=?').get(publicationOperationId);
+        const receipt = operation?.result && parse(operation.result);
+        const target = 'Content/' + record.package.slice(6) + '.uasset';
+        const physical = record.dependencies.find(dep => dep.package === record.package && dep.class === 'StaticMesh')?.resource;
+        const before = operation?.before_inventory && parse(operation.before_inventory), after = operation?.after_inventory && parse(operation.after_inventory);
+        const publication = operation?.request && parse(operation.request);
+        if (operation?.status !== 'committed' || operation.expected !== record.editorRevision || operation.before_levels !== operation.after_levels
+          || publishedEditorRevision !== record.editorRevision + 1 || receipt?.revision !== publishedEditorRevision
+          || serialize(publication) !== serialize({ kind: 'obj_import_publish', projectId: record.projectId, operationId: publicationOperationId,
+            proposalId, proposalDigest, expectedRevision: record.editorRevision })
+          || receipt?.projectId !== record.projectId || receipt.operationId !== publicationOperationId || receipt.checkpointId !== operation.checkpoint
+          || !physical || !before || !after || before[target] !== undefined || after[target] !== physical.digest
+          || serialize(changedResources(before, after)) !== serialize([target])
+          || serialize(receipt.resources) !== serialize([{ name: target, before: null, after: physical.digest }])
+          || serialize(receipt.assetImport) !== serialize({ proposalId, proposalDigest, assetId, version, recordDigest: row.digest,
+            sourceDigest: record.source.digest, mesh: record.mesh, geometry: record.importGeometry })
+          || (version === 1 && row.request !== review.request)) {
+          reject('ASSET_INTEGRITY', 'Imported asset publication receipt changed');
+        }
       }
     }
     return row;
@@ -110,6 +136,7 @@ export class AssetRegistry {
     }
     const { asset } = this.canon(record.assetId);
     if (serialize(asset) !== serialize(record.canon)) reject('STALE_ASSET', 'Approved asset provenance or identity changed');
+    if (record.source?.kind === 'local_obj') verifyObjSnapshot(this.unreal.project.workspace, record.operationId, record.source);
     for (const entry of record.dependencies) {
       if (entry.class === 'EngineScriptModule') continue;
       const current = dependencyFile(this.unreal.project, entry.package);
@@ -294,6 +321,23 @@ export class AssetRegistry {
     try { const result = callback(); this.db.exec('COMMIT'); return result; }
     catch (error) { this.db.exec('ROLLBACK'); throw error; }
   }
+  persistVersionProposal(request, candidate) {
+    this.db.exec(schema);
+    this.db.exec(versionSchema);
+    this.db.prepare('INSERT INTO asset_version_proposals VALUES (?,?,?,?,?,?,?,NULL)').run(request.proposalId,
+      request.assetId, candidate.version, serialize(request), serialize(candidate), digest({ request, candidate }), 'pending');
+  }
+  // Called inside the editor's publication transaction, together with its
+  // state revision and committed operation receipt. No nested transaction.
+  commitImportedVersion(review, record, fingerprint) {
+    if (record.version === 1) this.db.prepare('INSERT INTO registered_assets VALUES (?,?,?,?,?,?)')
+      .run(record.assetId, record.package, record.version, serialize(review.request), serialize(record), fingerprint);
+    else this.db.prepare('INSERT INTO asset_versions VALUES (?,?,?,?,?,?)')
+      .run(record.assetId, record.version, record.package, review.proposalId, serialize(record), fingerprint);
+    const result = this.db.prepare("UPDATE asset_version_proposals SET status='approved',decided_at=? WHERE id=? AND status='pending' AND digest=?")
+      .run(record.ownerApprovedAt, review.proposalId, review.proposalDigest);
+    if (result.changes !== 1) reject('ASSET_CONFLICT', 'Import proposal decision changed');
+  }
   // Preparation may be agent-initiated using the existing proposal grant. It
   // writes only a private immutable review candidate; approval is local-only.
   async proposeVersion(raw, { owner = false } = {}) {
@@ -316,9 +360,7 @@ export class AssetRegistry {
         this.authorize(projectId, 'read', 'execute', 'write');
         this.checkVersionCandidate(request, candidate);
         return this.versionTransaction(() => {
-          this.db.exec(versionSchema);
-          this.db.prepare('INSERT INTO asset_version_proposals VALUES (?,?,?,?,?,?,?,NULL)').run(request.proposalId,
-            request.assetId, candidate.version, serialize(request), serialize(candidate), digest({ request, candidate }), 'pending');
+          this.persistVersionProposal(request, candidate);
           return { ...this.versionProposal(projectId, request.proposalId), replayed: false };
         });
       }));
@@ -333,6 +375,7 @@ export class AssetRegistry {
     return this.unreal.lockedSync(() => this.unreal.grantFence(() => this.memory.transaction(() => {
       this.authorize(projectId, 'read', 'write');
       const review = this.versionProposal(projectId, decision.proposalId);
+      if (review.candidate.source?.kind === 'local_obj') reject('IMPORT_APPROVAL_REQUIRED', 'Use the dedicated owner import decision workflow');
       if (review.proposalDigest !== decision.proposalDigest) reject('ID_CONFLICT', 'Reviewed proposal digest differs');
       if (review.status !== 'pending') reject('DECISION_EXISTS', 'Asset proposal is already decided');
       if (decision.approve) this.checkVersionCandidate(review.request, review.candidate);

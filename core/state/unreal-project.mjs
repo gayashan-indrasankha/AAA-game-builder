@@ -13,7 +13,7 @@ import { productionSchema, enableExternalSchema, schemaVersion } from './product
 
 const reject = (code, message) => { throw new BridgeError(code, message); };
 const permissionsSchema = z.strictObject({ read: z.boolean(), write: z.boolean(), execute: z.boolean(), rollback: z.boolean() });
-const grantSchema = z.strictObject({ schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]), projectId: unrealId, workspace: z.string(),
+const grantSchema = z.strictObject({ schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]), projectId: unrealId, workspace: z.string(),
   descriptor: z.string().regex(/^[A-Za-z0-9_ -]+\.uproject$/), descriptorHash: z.string().regex(/^[0-9a-f]{64}$/),
   unrealRoot: z.string(), generation: z.number().int().nonnegative(), permissions: permissionsSchema });
 const marshal = value => JSON.stringify(value);
@@ -135,8 +135,16 @@ export function enableUnrealAssets(grantFile) {
 }
 
 export function enableUnrealAssetVersions(grantFile, memory) {
+  return enableAssetProtocol(grantFile, memory, 4);
+}
+
+export function enableUnrealAssetImports(grantFile, memory) {
+  return enableAssetProtocol(grantFile, memory, 5);
+}
+
+function enableAssetProtocol(grantFile, memory, version) {
   if (!memory || memory.readOnly) reject('UNAUTHORIZED', 'Version coordination requires both local writable owner grants');
-  return upgradeUnrealProtocol(grantFile, 4, project => {
+  return upgradeUnrealProtocol(grantFile, version, project => {
     if (memory.grant.workspace !== project.workspace) reject('UNAUTHORIZED', 'Memory and Unreal roots must match');
     // Fence an old memory-only runtime first. If updating the editor grant is
     // interrupted, repeating the explicit upgrade is safe and monotonic.
@@ -144,13 +152,13 @@ export function enableUnrealAssetVersions(grantFile, memory) {
       memory.authorize(memory.grant.projectId);
       memory.db.exec(productionSchema);
       const prior = schemaVersion(memory.db);
-      if (![1, 2, 3, 4].includes(prior)) reject('UNSUPPORTED_SCHEMA', 'Production journal version is not supported');
+      if (![1, 2, 3, 4, 5].includes(prior)) reject('UNSUPPORTED_SCHEMA', 'Production journal version is not supported');
       if (memory.db.prepare("SELECT 1 FROM sqlite_master WHERE name='production_external_attempts'").get()
         && memory.db.prepare("SELECT 1 FROM production_external_attempts WHERE status='pending'").get()) {
         reject('RECOVERY_REQUIRED', 'Reconcile pending production attempts before upgrading the grant');
       }
-      enableExternalSchema(memory.db, 4);
-      return project.schemaVersion < 4 || prior < 4;
+      enableExternalSchema(memory.db, version);
+      return project.schemaVersion < version || prior < version;
     });
     // Existing open memory-only sessions must also reauthorize after upgrade.
     // Preserve both permission flags while advancing the grant revision.
@@ -492,7 +500,7 @@ export class UnrealProject {
     return { projectId: request.projectId, operationId: request.operationId, revision: state.revision + 1,
       checkpointId: row.checkpoint, replayed: false, ...evidence };
   }
-  publish(request, state, candidateRoot, after, levels, evidence, required = ['read', 'write', 'execute'], fence) {
+  publish(request, state, candidateRoot, after, levels, evidence, required = ['read', 'write', 'execute'], fence, commitRegistry) {
     const before = parse(state.inventory);
     assertEditorIdle();
     this.authorize(request.projectId, ...required);
@@ -512,9 +520,11 @@ export class UnrealProject {
     assertEditorIdle();
     if (!equalInventory(after, this.observe())) reject('RECOVERY_REQUIRED', 'Live inventory differs from verified candidate');
     fence?.();
+    if (commitRegistry && !equalInventory(after, this.observe())) reject('RECOVERY_REQUIRED', 'Live inventory changed during registry publication fence');
     const result = this.prospectiveReceipt(request, state, evidence);
     this.db.exec('BEGIN IMMEDIATE');
     try {
+      commitRegistry?.(result);
       this.db.prepare('UPDATE state SET revision=?,inventory=?,levels=? WHERE project_id=?')
         .run(result.revision, marshal(after), marshal(levels), request.projectId);
       this.db.prepare("UPDATE operations SET status='committed',result=?,error=NULL WHERE id=?").run(marshal(result), request.operationId);
@@ -524,7 +534,7 @@ export class UnrealProject {
   }
   fail(id, before) {
     const row = this.db.prepare('SELECT status FROM operations WHERE id=?').get(id);
-    if (row?.status === 'committed') return;
+    if (row?.status === 'committed' || row?.status === 'reviewed') return;
     // Only an unchanged live inventory with no surviving editor may become terminal.
     try {
       assertEditorIdle();
@@ -549,6 +559,8 @@ export class UnrealProject {
       }
       const before = parse(state.inventory), after = parse(target.before_inventory), delta = changedResources(before, after);
       const restoredLevels = parse(target.before_levels);
+      const mapFiles = new Set([...Object.keys(parse(state.levels)), ...Object.keys(restoredLevels)].map(levelFile));
+      if (!delta.length || delta.some(name => !mapFiles.has(name))) reject('INVALID_CHECKPOINT', 'Only managed map packages may be rolled back; registered asset packages are immutable');
       const records = this.assetScope(request.projectId, Object.values(restoredLevels).filter(level => delta.includes(levelFile(level.levelId))));
       const directory = this.begin(request, state);
       try {

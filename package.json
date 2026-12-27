@@ -1,6 +1,6 @@
 {
   "name": "aaa-game-builder",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "private": true,
   "type": "module",
   "engines": { "node": ">=24 <25" },
@@ -17,7 +17,11 @@
     "test:external-approval": "node tests/integration/external-production-approval.mjs",
     "test:asset-production": "node tests/integration/asset-production.mjs",
     "test:asset-fencing": "node tests/integration/asset-production-fencing.mjs",
-    "test:asset-integrity": "node tests/integration/asset-production-integrity.mjs"
+    "test:asset-integrity": "node tests/integration/asset-production-integrity.mjs",
+    "test:asset-versions": "node tests/integration/asset-versions.mjs",
+    "test:obj-source": "node tests/integration/obj-source.mjs",
+    "test:obj-import": "node tests/integration/obj-import.mjs",
+    "test:obj-import-fencing": "node tests/integration/obj-import-fencing.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",
