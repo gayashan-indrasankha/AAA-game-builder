@@ -93,7 +93,7 @@ def exercise(workspace, home, absent=False, unreal=False, external=False, obj_im
                 if generated:
                     inspect_args.update(proposalId=proposal["proposalId"], spec=proposal["blender"]["spec"])
                     capabilities = call("production_capabilities", {"projectId": ids["projectId"]})
-                    assert any(item["executor"] == "blender.prepare_import" for item in capabilities["executors"])
+                    assert any(item["executor"] == "blender.prepare_import" and item["available"] for item in capabilities["executors"])
                 else:
                     inspect_args["sourcePath"] = proposal["source"]["path"]
                 source = call(inspect_tool, inspect_args)

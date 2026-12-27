@@ -46,6 +46,7 @@ node tests/integration/obj-import-fixture.mjs --unreal-root "<verified UE root>"
 node tests/integration/blender-production.mjs "<printed disposable workspace>" "<verified blender.exe>"
 node tests/integration/blender-plan.mjs "<same completed fixture>"
 node tests/integration/blender-plan.mjs "<same completed fixture>" --recovery
+node tests/integration/blender-plan.mjs "<same completed fixture>" --dependency-drift
 ```
 
 - Actual schema-6 coordinated migration preserved an older registered asset and fenced the extracted v0.1.5 editor and memory-only production runtime. Unsupported and stale specs, wrong executable fingerprints, missing write authorization and foreign project inspection were rejected.
@@ -53,6 +54,22 @@ node tests/integration/blender-plan.mjs "<same completed fixture>" --recovery
 - The MCP workflow invoked genuine Blender and Unreal processes. Repeated generation produced matching normalized/native OBJ digests. The independent Unreal reopen verified the asymmetric bounds, exact original mesh and material. Controlled raw OBJ, Blender file and immutable snapshot drift blocked approval. Controlled interruption after actual package replacement reconciled to the known baseline. An actual controller exited after successful publication and replay recovered the same receipt.
 - Distinct version 1 and 2 records and packages were published, v2 required explicit activation, both exact actor versions reopened in a managed level, and real map rollback preserved both packages and historical actors. Controlled editable-source drift invalidated the exact-version orchestration job while retaining independent accepted work.
 - A genuine approved plan ran a canon snapshot before `blender.prepare_import`. The durable review survived controlled acknowledgement loss after actual Blender generation and Unreal reopen. Premature owner publication was rejected until the production job recovered its exact existing receipt. A second genuine review with controlled Blender artifact drift was invalidated during recovery, preserving the earlier approved version. A separate actual controller interruption during a plan-bound Blender invocation left the durable operation/attempt fenced; explicit editor and job recovery enabled a bounded retry under a distinct operation ID. Actual cancellation of that retry completed without live changes.
-- Existing `test:memory`, `test:production` and `obj-source.mjs` regression suites passed. The remaining original import/editor regressions and v0.1.6 installed-host lifecycle checks are tracked in status.
+- A final actual shared MCP session discovered the available `blender.prepare_import` capability, proposed the plan, queued and executed the dependency-ordered jobs through the existing tools, then the local owner published the exact review. Controlled editable-source drift invalidated the accepted generation and its downstream local artifact while preserving the unaffected upstream work. Restoring the bytes did not revive the invalidated jobs.
+- Existing `test:memory`, `test:production`, `obj-source.mjs`, fresh `obj-import.mjs`, `obj-import-fencing.mjs`, `obj-import-integrity.mjs`, `test:unreal -- --unreal-root <verified UE root>`, `test:unreal-recovery -- --grant <disposable editor grant>`, `unreal-authorization.mjs <disposable editor grant>`, `test:external -- --unreal-root <verified UE root> --lost-ack-only`, and `game-memory.mjs --phase0-grant <disposable Phase 0 grant>` passed. These include real independent package reopening, exact historical versions and actor placement, partial publication restoration, controller crash, cancellation, permission fencing, lost job acknowledgement, scoped invalidation and actual authenticated Phase 0 material edit/restoration.
+
+## Reproducible development build
+
+Source checkpoint `9971779f3071ab609429ef36926b5b4b6541ee0e`. Independent builds of the pinned shared runtime produced matching archives. Offline archive integrity and identical extracted runtime inventories (3,688 files) passed outside the original checkout. The packages exclude private grants, databases, Blender source files and fixture assets. Native installed-host acceptance is being verified before treating v0.1.6 as the current distributable.
+
+```powershell
+python scripts/build-plugins.py --output dist/0.1.6-final
+python scripts/build-plugins.py --output dist/repro-0.1.6-final
+Compare-Object (Get-Content dist/0.1.6-final/SHA256SUMS) (Get-Content dist/repro-0.1.6-final/SHA256SUMS)
+```
+
+| Local archive | SHA-256 |
+| --- | --- |
+| `codex-aaa-game-builder-0.1.6.zip` | `e8c14391dec85c80a53d5976f1d0a7c1333c68896139672686342b5aff85b82f` |
+| `claude-code-aaa-game-builder-0.1.6.zip` | `c233269f1a4bced2cbadf388f581bf755cb62805c6631b731fb8b78252faace6` |
 
 The initial profile verifies one geometry-only mesh family. Structured quality validation, additional original shape families, UVs, normals, materials, textures, skeletal meshes and animation require separate contracts and real tests. The same adapter can be extended with further reviewed fixed workers and geometry schemas.

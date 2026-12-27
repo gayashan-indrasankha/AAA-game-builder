@@ -5,6 +5,8 @@ import { join, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { GameMemory } from '../../core/state/game-memory.mjs';
 import { UnrealProject } from '../../core/state/unreal-project.mjs';
 import { ProductionStore } from '../../core/orchestration/production-store.mjs';
@@ -87,6 +89,44 @@ try {
     assert.equal(unreal.state().revision, revision); assert(equalInventory(unreal.observe(), baseline));
     assert.equal(registry.row(assetId, 2), null);
     console.log('PASS actual plan-bound Blender controller interruption, pending reconciliation, bounded retry with distinct operation and verified cancellation');
+  } else if (process.argv[3] === '--dependency-drift') {
+    const req = proposal(2, 1, [81, 63, 75]);
+    const consumer = structuredClone(req.plan.tasks[0]), artifactId = id();
+    consumer.id = id(); consumer.title = 'Dependent accepted local artifact'; consumer.dependsOnTaskIds = [req.plan.tasks[1].id];
+    consumer.expectedArtifacts = [{ id: artifactId, kind: 'canon_snapshot', description: 'Dependent work' }];
+    consumer.acceptanceCriteria = [{ id: id(), description: 'Artifact present', check: 'artifact_present', artifactId }];
+    req.plan.tasks.push(consumer);
+    const client = new Client({ name: 'blender-plan-mcp', version: '1' });
+    let snapshot, generate, downstream, record;
+    await client.connect(new StdioClientTransport({ command: process.execPath, args: [resolve('mcp-server/server.mjs'), '--memory-grant', fixture.memory.grantFile, '--unreal-grant', fixture.editor.grantFile], cwd: workspace }));
+    const call = async (name, args) => {
+      const response = await client.callTool({ name, arguments: args }, undefined, { timeout: 420_000 });
+      assert(!response.isError, JSON.stringify(response)); return JSON.parse(response.content[0].text);
+    };
+    try {
+      const capabilities = await call('production_capabilities', { projectId });
+      assert(capabilities.executors.some(executor => executor.executor === 'blender.prepare_import' && executor.available));
+      await call('production_plan_propose', req); new ProductionStore(memory).decide(req.proposalId, req.bibleRevision, true);
+      [snapshot, generate, downstream] = (await call('production_jobs', { projectId, planId: req.planId, planRevision: 0 })).jobs;
+      for (const job of [snapshot, generate, downstream]) await call('production_job_queue', { projectId, jobId: job.id, requestId: id() });
+      const runMcp = () => call('production_job_run_next', { projectId, planId: req.planId, planRevision: 0, requestId: id() });
+      assert.equal((await runMcp()).jobId, snapshot.id);
+      const generated = await runMcp(); assert.equal(generated.jobId, generate.id); assert.equal(generated.status, 'succeeded');
+      const binding = (await call('production_job_evidence', { projectId, jobId: generate.id })).externalAttempts[0].binding;
+      importer.approve(decision(registry.versionProposal(editorId, binding.operationId)));
+      assert.equal((await runMcp()).jobId, downstream.id);
+      record = registry.read(editorId, assetId, 2);
+    } finally { await client.close(); }
+    const file = join(unreal.directory(record.operationId), 'blender/mesh.blend'), bytes = readFileSync(file);
+    try {
+      writeFileSync(file, 'Controlled editable Blender source drift after accepted publication');
+      assert.equal(store.evidence(projectId, generate.id).job.status, 'invalidated');
+      assert.equal(store.evidence(projectId, downstream.id).job.status, 'invalidated');
+      assert.equal(store.evidence(projectId, snapshot.id).job.status, 'succeeded');
+      assert.equal(registry.read(editorId, assetId, 1).version, 1);
+    } finally { writeFileSync(file, bytes); }
+    assert.equal(store.evidence(projectId, downstream.id).job.status, 'invalidated');
+    console.log('PASS shared MCP plan/executor dispatch and accepted Blender publication, transitive dependent artifact invalidation and unaffected accepted work');
   } else {
   const req = proposal(1, 0, [42, 65, 73]), malformed = structuredClone(req);
   malformed.plan.tasks[1].external.operation.sourceDigest = '0'.repeat(64);

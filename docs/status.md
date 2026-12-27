@@ -122,6 +122,11 @@
 - The real Blender production suite passed actual cancellation, timeout, controller termination, recovery, grant revocation, deterministic geometry export, actual independent Unreal reopening, controlled artifact drift and partial publication recovery, lost acknowledgement replay, two immutable versions, activation, mixed-version actor placement and rollback, and scoped production invalidation. Actual approved dependency-ordered Blender production reviews and interruption/retry/cancellation passed with separate production receipt recovery and owner publication. The earlier v0.1.5 runtime rejected the upgraded editor and production journal. Existing Game Bible, local orchestration and strict OBJ parser regressions passed. See [Blender production](phase1-blender.md).
 - Final existing import/editor regressions and actual installed-host v0.1.6 package lifecycle validation remain in progress. v0.1.5 is the verified distributable until those gates pass. Structured quality validation follows, and Phase 1 remains open.
 
+## 2026-12-27 — Blender source regression and reproducibility checkpoint
+
+- Source checkpoint `9971779f3071ab609429ef36926b5b4b6541ee0e` synchronized to GitHub. The actual shared MCP plan/executor dispatch exercise passed dependency ordering, local owner publication and transitive editable-source-drift invalidation. Full original OBJ import/fencing/integrity, generalized Unreal, recovery, permissions, primitive external lost-ack and actual Phase 0 edit/restoration regressions passed.
+- Independent local v0.1.6 builds matched, archive SHA-256 checks and outside-checkout extracted marketplace integrity passed, and both included the same 3,688 runtime files. See [Blender production](phase1-blender.md) for hashes and commands. Actual native installed Codex and Claude Code workflow and reinstall acceptance remains the final package gate. v0.1.5 remains the strongest verified distributable until the gate passes.
+
 ## Status update template
 
 Date / task / relevant requirement and decision IDs / changes / actual test commands and observed outcomes / blockers / next action.
