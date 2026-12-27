@@ -59,7 +59,7 @@ Do not add dummy modules merely to make this tree look complete. Create each imp
 - [x] Complete reproducible v0.1.4 builds and actual installed Codex/Claude asset production, evidence continuity, rollback, reinstall and legacy compatibility acceptance. Final source regressions passed.
 - [x] Implement owner-approved immutable asset version evolution for distinct trusted existing static mesh packages, exact-version production and explicit approved actor upgrade/rollback. Source acceptance evidence tracked in [asset evolution](phase1-asset-versions.md).
 - [x] Establish and verify the narrow local OBJ source contract, original actual fixture, durable import/publication recovery and exact-version production at the source gate.
-- [ ] Complete reproducible v0.1.5 builds and actual installed-host package acceptance. Final source and regression gates passed.
+- [x] Complete reproducible v0.1.5 builds and actual installed-host package acceptance, including two genuine imported versions across both hosts, explicit owner decisions, legacy compatibility and persistent recovery after reinstall. See [validated OBJ import](phase1-obj-import.md).
 - [ ] Implement asset and Blender capability adapters and structured quality validation relevant to this core gate.
 
 See [initial Phase 1 core](phase1-core.md), [production planning](phase1-production.md), [plugin packaging](phase1-packaging.md), [authorized Unreal operations](phase1-unreal.md) and [durable external production](phase1-external-production.md) for actual evidence, commands and scope.

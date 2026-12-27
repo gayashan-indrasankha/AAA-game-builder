@@ -1,5 +1,7 @@
 # Phase 1 — local cross-agent plugin packaging
 
+The verified local v0.1.5 development package adds immutable asset versions and owner-approved constrained static mesh OBJ import through an explicit schema-5 migration. Both independent builds and actual Codex 0.180.0-alpha.5.1 / Claude Code 2.1.358 native lifecycle tests passed. See [validated OBJ import](phase1-obj-import.md) for current archive hashes, exact workflow, and installed-host acceptance.
+
 The verified local v0.1.4 development package extends the existing lifecycle with the registered static mesh workflow and explicit schema-3 journal migration. See [durable asset-aware production](phase1-asset-production.md) for final archive hashes, actual cross-host production, installed lifecycle, rollback and legacy compatibility evidence. The previous milestone evidence below remains applicable to its tested versions.
 
 The v0.1.3 packaging and combined project binding extend this verified lifecycle with the [durable Unreal production executors](phase1-external-production.md). The relevant project migration requires stopping older sessions and explicit owner activation of the coordinated grant.

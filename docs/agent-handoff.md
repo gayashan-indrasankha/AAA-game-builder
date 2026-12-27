@@ -49,7 +49,7 @@ In the same Codex client, resume the exact thread or session where possible. Ses
 
 ## Current capability and gate
 
-Phase 0 authenticated editor/host feasibility passed for the tested Windows workstation and disposable Unreal 5.9.0 fixture. Phase 1 includes verified v0.1.4 packages and source checkpoints for immutable asset versions, approved actor upgrades and constrained original OBJ import with durable publication/recovery. Review `docs/status.md` and `docs/phase1-obj-import.md`. Complete final regression and installed-host v0.1.5 packaging acceptance before proceeding to the Blender adapter and structured quality validation. Phase 1 is open.
+Phase 0 authenticated editor/host feasibility passed for the tested Windows workstation and disposable Unreal 5.9.0 fixture. Phase 1 includes verified local v0.1.5 packages for immutable asset versions, approved actor upgrades and constrained original OBJ import with durable publication/recovery. Real UE source regressions and native Codex/Claude installation, cross-host version import, and reinstallation passed. Review `docs/status.md` and `docs/phase1-obj-import.md`. Next verify the installed Blender environment and implement the bounded local export adapter using the existing validated source contract. Structured quality validation follows. Phase 1 is open.
 
 ## Host instructions
 

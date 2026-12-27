@@ -1,6 +1,6 @@
 # Phase 1 — validated local OBJ import and durable publication
 
-This gate extends the versioned registry with explicitly owner-approved, local, immutable source import. Phase 1 remains open. The previous v0.1.4 archives remain the strongest verified distributable until the v0.1.5 installed-host gate passes.
+This gate extends the versioned registry with explicitly owner-approved, local, immutable source import. Phase 1 remains open. The local v0.1.5 development archives passed the source, reproducibility and actual native-host lifecycle gates for the supported import profile.
 
 ## Actual format feasibility and scope
 
@@ -54,7 +54,49 @@ Actual results so far: the asymmetric original probe and authenticated independe
 
 The fencing suite passed a real controller interruption during the import commandlet, verified idle reconciliation, actual cancellation and timeout, source modification and editor-grant revocation during real staging, controlled stage tampering, lease expiry after actual package replacement, stale reviewed revision and explicit rejection. A controlled historical snapshot change invalidated exact-version accepted evidence while preserving independent work. The restored bytes did not revive invalidated jobs. Controlled committed receipt corruption refused both exact-version read and approval replay. Restoring the original receipt permitted historical replay, and an edited working-copy OBJ preserved the immutable snapshot-backed record. The actual v0.1.4 memory-only runtime refused schema 5.
 
-The existing `test:memory`, `test:production`, fresh `asset-versions.mjs`, `asset-version-drift.mjs`, separate `asset-version-migration.mjs`, `test:unreal`, `test:unreal-recovery`, `unreal-authorization.mjs`, `test:external -- --unreal-root <verified UE root> --lost-ack-only`, and `game-memory.mjs --phase0-grant <disposable grant>` suites passed. These included genuine version evolution, mixed-version placement/upgrade/rollback, both-journal migration, generalized map creation/reopen/transform, timeout and partial publication recovery, primitive production lost acknowledgement, and actual authenticated Phase 0 material edit/restoration. All source acceptance gates passed for this constrained import profile. Installed-host v0.1.5 packaging remains the next gate.
+The existing `test:memory`, `test:production`, fresh `asset-versions.mjs`, `asset-version-drift.mjs`, separate `asset-version-migration.mjs`, `test:unreal`, `test:unreal-recovery`, `unreal-authorization.mjs`, `test:external -- --unreal-root <verified UE root> --lost-ack-only`, and `game-memory.mjs --phase0-grant <disposable grant>` suites passed. These included genuine version evolution, mixed-version placement/upgrade/rollback, both-journal migration, generalized map creation/reopen/transform, timeout and partial publication recovery, primitive production lost acknowledgement, and actual authenticated Phase 0 material edit/restoration. All source acceptance gates passed for this constrained import profile.
+
+## Verified v0.1.5 installed-host lifecycle
+
+Source checkpoint `45104ece94f3e4d37ae254a4f174cf4eabf67bd2`. Two independent builds using the pinned runtime and dependency license inventory produced matching archives. Offline verification of both extracted marketplaces, identical shared runtime inventories, and exclusion of private project data passed. The archives are local development artifacts and have not been publicly released.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `codex-aaa-game-builder-0.1.5.zip` | `1adc2b9dc0ec392a31cdb30e68f0a6d10254daa5f5cb825fae19e05a49c53c21` |
+| `claude-code-aaa-game-builder-0.1.5.zip` | `aec8908d429f695ae8631eb04b090882b7c0b2ef8a650ab3dbf397c1bc3af0d8` |
+
+Build and independent reproduction:
+
+```powershell
+python scripts/build-plugins.py --output dist/0.1.5-final
+python scripts/build-plugins.py --output dist/repro-0.1.5-final
+Compare-Object (Get-Content dist/0.1.5-final/SHA256SUMS) (Get-Content dist/repro-0.1.5-final/SHA256SUMS)
+```
+
+Actual Windows host tests completed with Codex CLI 0.180.0-alpha.5.1, Claude Code 2.1.358, Node 24.24.0, npm 11.21.3, Python 3.15.3 and UE 5.9.0. Both marketplaces were extracted and installed from clean paths containing spaces outside the checkout. Codex used an isolated home and project configuration. Claude validated native installation in an isolated profile and then used a project-local plugin under the existing first-party subscription for actual MCP calls. Native registration was removed after testing.
+
+- Actual installed Codex discovered the production skill and shared MCP tools. It inspected the original OBJ, invoked authenticated real import staging and independent saved-package verification for version 1, replayed the identical proposal, and rejected a foreign project. The extracted owner CLI published the reviewed candidate.
+- Actual installed Claude read Codex's approved record, staged and independently reopened a distinct original OBJ for version 2 under the same stable asset UUID. The extracted owner CLI published v2 and activated it explicitly. Both immutable receipts and exact package/source fingerprints were verified.
+- Native Claude uninstall and reinstall preserved both journals, immutable snapshots and imported files. An actual subsequent Claude session revalidated both versions and activation history. Native Codex removal made the plugin absent from discovery, and its actual reinstallation recovered both committed versions and replayed the original reviewed proposal without new side effects. Project state hashes were retained across lifecycle operations.
+- Actual installed Codex also read a legacy memory-only project initialized by the v0.1.4 runtime, inspected the approved Bible and plan, and rejected cross-project access and unauthorized job mutation. Upgraded schema-5 projects require the explicit migration described above.
+
+The checked-in host harnesses support reproduction on a fresh disposable fixture. After extracting and installing the marketplaces with the native host commands in [plugin packaging](phase1-packaging.md), prepare explicit combined bindings and use the extracted runtime for local owner decisions:
+
+```powershell
+node tests/integration/obj-import-fixture.mjs --unreal-root "<verified UE root>" --output-root "<outside checkout>"
+node tests/integration/obj-host-fixture.mjs "<disposable workspace>" "<extracted runtime>" setup
+python tests/integration/plugin-codex.py "<disposable workspace>" "<isolated Codex home>" --obj-import propose
+node tests/integration/obj-host-fixture.mjs "<disposable workspace>" "<extracted runtime>" next
+# Run Claude's project-local plugin with its native subscription and capture the private stream log.
+python tests/integration/plugin-claude-evidence.py "<private Claude log>" "<disposable workspace>/obj-host-fixture.json" --obj-import propose
+node tests/integration/obj-host-fixture.mjs "<disposable workspace>" "<extracted runtime>" finish
+# After native uninstallation/reinstallation, run the read-mode host checks.
+python tests/integration/plugin-codex.py "<disposable workspace>" "<isolated Codex home>" --obj-import read
+python tests/integration/plugin-claude-evidence.py "<private Claude read log>" "<disposable workspace>/obj-host-fixture.json" --obj-import read
+node tests/integration/obj-host-fixture.mjs "<disposable workspace>" "<extracted runtime>" verify
+```
+
+All scoped local v0.1.5 import and installed-host acceptance tests passed. The supported importer remains the bounded geometry-only OBJ profile; no additional asset format or importer capability is registered.
 
 ## Blender adapter continuation
 
