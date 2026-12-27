@@ -37,7 +37,7 @@ export function registerAssetTools(server, registry) {
       registry.authorize(projectId, 'read');
       return importer.propose(request, { signal: extra?.signal });
     }));
-    if (registry.unreal.project.schemaVersion === 6) {
+    if (registry.unreal.project.schemaVersion >= 6 && registry.unreal.project.blender) {
       server.registerTool('blender_asset_spec_inspect', { description: 'Prepare the exact original integer-centimeter tetrahedron contract and approved material pin without invoking Blender.',
         inputSchema: z.strictObject({ projectId: registeredAssetId, proposalId: registeredAssetId, spec: blenderSpec, materialPackage: meshPackage }), annotations: { readOnlyHint: true } },
       ({ projectId, proposalId, spec, materialPackage }) => toolResult(() => importer.inspectBlenderSpec(projectId, proposalId, spec, materialPackage)));

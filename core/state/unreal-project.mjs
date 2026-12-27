@@ -12,13 +12,14 @@ import { inventory, equalInventory, changedResources, copySnapshot, publishResou
 import { productionSchema, enableExternalSchema, schemaVersion } from './production-journal.mjs';
 import { blenderInstallation } from '../schemas/blender-asset.mjs';
 import { assertBlenderIdle, blenderInstallationFor } from '../../bridges/blender/geometry.mjs';
+import { qualitySchema, hasQuality } from './quality-journal.mjs';
 
 const reject = (code, message) => { throw new BridgeError(code, message); };
 const permissionsSchema = z.strictObject({ read: z.boolean(), write: z.boolean(), execute: z.boolean(), rollback: z.boolean() });
-const grantSchema = z.strictObject({ schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6)]), projectId: unrealId, workspace: z.string(),
+const grantSchema = z.strictObject({ schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6), z.literal(7)]), projectId: unrealId, workspace: z.string(),
   descriptor: z.string().regex(/^[A-Za-z0-9_ -]+\.uproject$/), descriptorHash: z.string().regex(/^[0-9a-f]{64}$/),
   unrealRoot: z.string(), generation: z.number().int().nonnegative(), permissions: permissionsSchema, blender: blenderInstallation.optional() })
-  .refine(grant => (grant.schemaVersion === 6) === Boolean(grant.blender), 'Blender grant requires schema 6');
+  .refine(grant => grant.schemaVersion === 7 || (grant.schemaVersion === 6) === Boolean(grant.blender), 'Blender grant requires schema 6 or 7');
 const marshal = value => JSON.stringify(value);
 const parse = value => JSON.parse(value);
 const permissions = ['read', 'write', 'execute', 'rollback'];
@@ -151,6 +152,10 @@ export function enableBlenderAssets(grantFile, memory, executable) {
   return enableAssetProtocol(grantFile, memory, 6, blender);
 }
 
+export function enableQualityValidation(grantFile, memory) {
+  return enableAssetProtocol(grantFile, memory, 7);
+}
+
 function enableAssetProtocol(grantFile, memory, version, blender) {
   if (!memory || memory.readOnly) reject('UNAUTHORIZED', 'Version coordination requires both local writable owner grants');
   return upgradeUnrealProtocol(grantFile, version, project => {
@@ -162,13 +167,15 @@ function enableAssetProtocol(grantFile, memory, version, blender) {
       memory.authorize(memory.grant.projectId);
       memory.db.exec(productionSchema);
       const prior = schemaVersion(memory.db);
-      if (![1, 2, 3, 4, 5, 6].includes(prior)) reject('UNSUPPORTED_SCHEMA', 'Production journal version is not supported');
+      if (![1, 2, 3, 4, 5, 6, 7].includes(prior)) reject('UNSUPPORTED_SCHEMA', 'Production journal version is not supported');
       if (memory.db.prepare("SELECT 1 FROM sqlite_master WHERE name='production_external_attempts'").get()
         && memory.db.prepare("SELECT 1 FROM production_external_attempts WHERE status='pending'").get()) {
         reject('RECOVERY_REQUIRED', 'Reconcile pending production attempts before upgrading the grant');
       }
       enableExternalSchema(memory.db, version);
-      return project.schemaVersion < version || prior < version;
+      if (version === 7) memory.db.exec(qualitySchema);
+      if (hasQuality(memory.db) && memory.db.prepare("SELECT 1 FROM quality_runs WHERE status='running'").get()) reject('RECOVERY_REQUIRED', 'Reconcile pending quality runs before upgrading the grant');
+      return project.schemaVersion < version || prior < version || Boolean(blender && !project.blender);
     });
     // Existing open memory-only sessions must also reauthorize after upgrade.
     // Preserve both permission flags while advancing the grant revision.
@@ -184,14 +191,15 @@ function upgradeUnrealProtocol(grantFile, version, prepare, blender) {
       assertEditorIdle();
       bridge.ready();
       prepare?.(project);
-      if (project.schemaVersion >= version) return { projectId: project.id, schemaVersion: project.schemaVersion, generation: project.generation };
-      const grant = grantSchema.parse({ schemaVersion: version, projectId: project.id, workspace: project.workspace,
+      if (project.schemaVersion >= version && !(blender && !project.blender)) return { projectId: project.id, schemaVersion: project.schemaVersion, generation: project.generation };
+      const installation = blender ?? project.blender;
+      const grant = grantSchema.parse({ schemaVersion: Math.max(version, project.schemaVersion), projectId: project.id, workspace: project.workspace,
         descriptor: project.descriptor, descriptorHash: project.descriptorHash, unrealRoot: project.unrealRoot,
-        generation: project.generation + 1, permissions: project.permissions, ...(blender ? { blender } : {}) });
+        generation: project.generation + 1, permissions: project.permissions, ...(installation ? { blender: installation } : {}) });
       const temp = confined(project.workspace, join(project.privateDirectory, 'grant-' + randomUUID() + '.tmp'));
       writeFileSync(temp, marshal(grant), { flag: 'wx' });
       renameSync(temp, project.grantFile);
-      return { projectId: project.id, schemaVersion: version, generation: grant.generation };
+      return { projectId: project.id, schemaVersion: grant.schemaVersion, generation: grant.generation };
     }));
   } finally { bridge.close(); }
 }

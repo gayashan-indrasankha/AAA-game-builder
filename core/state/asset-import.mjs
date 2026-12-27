@@ -51,7 +51,7 @@ export class AssetImporter {
 
   inspectBlenderSpec(projectId, proposalId, spec, materialPackage) {
     this.authorize(projectId);
-    if (this.unreal.project.schemaVersion !== 6 || schemaVersion(this.memory.db) !== 6) reject('ASSET_UPGRADE_REQUIRED', 'Local owner must enable the Blender grant');
+    if (!this.unreal.project.blender || this.unreal.project.schemaVersion < 6) reject('ASSET_UPGRADE_REQUIRED', 'Local owner must enable the Blender grant');
     meshPackage.parse(materialPackage);
     const installation = this.unreal.project.blender;
     const blender = blenderGeneration.parse({ profile: 'blender53-original-tetra-v1', version: installation.version,
@@ -90,7 +90,7 @@ export class AssetImporter {
     if (material.digest !== request.materialDigest || baseline[fileFor(request.materialPackage)] !== material.digest) reject('ASSET_INTEGRITY', 'Reviewed material dependency changed');
     let source;
     if (request.blender) {
-      if (this.unreal.project.schemaVersion !== 6 || schemaVersion(this.memory.db) !== 6) reject('ASSET_UPGRADE_REQUIRED', 'Local owner must enable both Blender coordination journals');
+      if (!this.unreal.project.blender || this.unreal.project.schemaVersion < 6) reject('ASSET_UPGRADE_REQUIRED', 'Local owner must enable both Blender coordination journals');
       if (approved.asset.provenance.status !== 'original') reject('ASSET_NOT_APPROVED', 'Blender generation requires approved original asset provenance');
       verifyInstallation(this.unreal.project.blender, request.blender);
       source = { source: expectedBlenderSource(request.proposalId, request.blender.spec) };

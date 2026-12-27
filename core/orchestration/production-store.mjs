@@ -10,6 +10,7 @@ import { withUnrealExecutors } from './unreal-executors.mjs';
 import { ExternalCoordinator } from './external-coordinator.mjs';
 import { AssetRegistry } from '../state/asset-registry.mjs';
 import { verifyInstallation } from '../../bridges/blender/geometry.mjs';
+import { verifyQualityPlan, verifyQualityInspection } from '../state/quality-journal.mjs';
 
 const reject = (code, message) => { throw new MemoryError(code, message); };
 const revision = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
@@ -30,7 +31,7 @@ export class ProductionStore {
     const writable = !memory.readOnly && (memory.grant.allowProposals || memory.grant.allowJobs);
     const hasSchema = () => Boolean(this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='production_meta'").get());
     const checkSchema = () => {
-      if (![1, 2, 3, 4, 5, 6].includes(schemaVersion(this.db))) {
+      if (![1, 2, 3, 4, 5, 6, 7].includes(schemaVersion(this.db))) {
         reject('UNSUPPORTED_SCHEMA', 'Production journal version is not supported');
       }
     };
@@ -54,8 +55,9 @@ export class ProductionStore {
     catch (error) { this.db.exec('ROLLBACK'); throw error; }
   }
 
-  propose(raw) {
-    const { projectId, proposalId, planId, expectedPlanRevision, bibleRevision, reason, plan } = planRequest.parse(raw);
+  propose(raw, { registerCorrection } = {}) {
+    const request = planRequest.parse(raw);
+    const { projectId, proposalId, planId, expectedPlanRevision, bibleRevision, reason, plan } = request;
     const document = JSON.stringify(plan);
     if (Buffer.byteLength(document) > 2 * 1024 * 1024) reject('SIZE_LIMIT', 'Production plan exceeds document size limit');
     // Reconcile previously accepted heads before recording a new proposal for
@@ -78,6 +80,9 @@ export class ProductionStore {
         reject('UNAUTHORIZED', 'External plan root must match the authorized memory workspace');
       }
       this.external.validatePlan(plan);
+      for (const task of plan.tasks) verifyQualityInspection(this.db, task, projectId, bibleRevision);
+      registerCorrection?.(request);
+      verifyQualityPlan(this.db, planId, proposalId, document, bibleRevision);
       this.db.prepare('INSERT INTO production_proposals VALUES (?,?,?,?,?,?,?, ?,NULL,NULL)')
         .run(proposalId, planId, expectedPlanRevision, bibleRevision, reason, document, 'pending', timestamp());
       return { proposalId, status: 'pending', approvedRevision: null, replayed: false };
@@ -147,6 +152,8 @@ export class ProductionStore {
         if ((prior?.revision ?? null) !== proposal.expected_plan_revision) reject('STALE_PLAN', 'Plan revision changed');
         next = prior ? prior.revision + 1 : 0;
         const plan = productionPlanSchema.parse(JSON.parse(proposal.document));
+        verifyQualityPlan(this.db, proposal.plan_id, proposal.id, proposal.document, proposal.bible_revision);
+        for (const task of plan.tasks) verifyQualityInspection(this.db, task, projectId, proposal.bible_revision);
         if (plan.tasks.some(task => task.external)) {
           this.external.validatePlan(plan);
           const versionedAssets = plan.tasks.some(task => task.external?.assets?.some(asset => asset.version > 1));
@@ -369,6 +376,7 @@ export class ProductionStore {
     const externalVerified = this.external.synchronize();
     return this.request('run', input, () => {
       const version = this.active(input.planId, input.planRevision);
+      verifyQualityPlan(this.db, input.planId, version.proposal_id, version.document, version.bible_revision);
       this.refresh(input.planId, input.planRevision);
       const job = jobsFor(this.db, input.planId, input.planRevision).find(row => row.status === 'queued');
       if (!job) return { status: 'blocked', reason: 'NO_READY_JOB' };

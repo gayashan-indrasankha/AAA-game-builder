@@ -56,7 +56,7 @@ export class AssetRegistry {
     this.memory = memory;
     this.db = unreal.db;
     const memorySchema = memory.db.prepare("SELECT 1 FROM sqlite_master WHERE name='production_meta'").get() ? schemaVersion(memory.db) : null;
-    if ((unreal.project.schemaVersion === 6) !== (memorySchema === 6)) reject('ASSET_UPGRADE_REQUIRED', 'Complete explicit Blender coordination migration of both journals');
+    if ((unreal.project.schemaVersion >= 6 || memorySchema >= 6) && unreal.project.schemaVersion !== memorySchema) reject('ASSET_UPGRADE_REQUIRED', 'Complete explicit coordination migration of both journals');
     if (this.versionsAvailable() && unreal.project.schemaVersion < 4) reject('ASSET_UPGRADE_REQUIRED', 'Versioned registry requires its upgraded grant');
   }
   available() { return Boolean(this.db.prepare("SELECT 1 FROM sqlite_master WHERE name='registered_assets'").get()); }
@@ -95,7 +95,7 @@ export class AssetRegistry {
     }
     const imported = record.source?.kind === 'local_obj';
     if (imported && this.unreal.project.schemaVersion < 5) reject('ASSET_UPGRADE_REQUIRED', 'Imported registry requires its upgraded grant');
-    if (record.blender && this.unreal.project.schemaVersion !== 6) reject('ASSET_UPGRADE_REQUIRED', 'Generated registry requires its upgraded grant');
+    if (record.blender && (this.unreal.project.schemaVersion < 6 || !this.unreal.project.blender)) reject('ASSET_UPGRADE_REQUIRED', 'Generated registry requires its upgraded grant');
     if (version > 1 || imported) {
       const { ownerApprovedAt, proposalDigest, publicationOperationId, publishedEditorRevision, ...candidate } = record;
       const proposalId = version === 1 ? candidate.lineage?.proposalId : row.proposal_id;
@@ -206,7 +206,7 @@ export class AssetRegistry {
       reject('ASSET_SCOPE_CHANGED', 'Approved asset bindings must match every asset in the affected levels');
     }
   }
-  async inspectProduction(projectId, bindings, { signal, accept, expectedRevision, beforeStart, operationId }) {
+  async inspectProduction(projectId, bindings, { signal, accept, expectedRevision, beforeStart, operationId, quality = false }) {
     this.authorize(projectId, 'read', 'execute');
     return this.unreal.locked(async () => {
       beforeStart();
@@ -217,8 +217,19 @@ export class AssetRegistry {
       mkdirSync(directory);
       const staging = await this.unreal.stage(state, directory);
       const report = await this.unreal.invoke(staging, directory, 'inspect-assets', { operation_id: operationId,
-        action: 'inspect_assets', changes: [], level_ids: [], asset_packages: records.map(record => record.package) }, signal);
-      if (serialize(report.meshReports?.map(item => meshReport.parse(item))) !== serialize(records.map(record => record.mesh))) {
+        action: quality ? 'inspect_quality_assets' : 'inspect_assets', changes: [], level_ids: [], asset_packages: records.map(record => record.package) }, signal);
+      const comparable = item => {
+        const report = meshReport.parse(item);
+        if (!quality) return report;
+        const { triangles, ...mesh } = report;
+        if (triangles === undefined) reject('ASSET_VALIDATION', 'Quality inspection requires actual triangle measurement');
+        return mesh;
+      };
+      const expected = records.map(record => {
+        const { triangles, ...mesh } = record.mesh;
+        return quality ? mesh : record.mesh;
+      });
+      if (serialize(report.meshReports?.map(comparable)) !== serialize(expected)) {
         reject('ASSET_VALIDATION', 'Reopened registered asset reports differ from approved registry records');
       }
       if (!equalInventory(inventory(staging, this.unreal.project.descriptor), baseline)) reject('EXTERNAL_CHANGE', 'Staged inventory changed');

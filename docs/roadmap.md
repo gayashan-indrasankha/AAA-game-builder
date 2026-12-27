@@ -62,7 +62,8 @@ Do not add dummy modules merely to make this tree look complete. Create each imp
 - [x] Complete reproducible v0.1.5 builds and actual installed-host package acceptance, including two genuine imported versions across both hosts, explicit owner decisions, legacy compatibility and persistent recovery after reinstall. See [validated OBJ import](phase1-obj-import.md).
 - [x] Verify actual Blender installation and implement the first owner-authorized, bounded original static mesh generator, immutable local export and genuine reviewed Unreal import, including plan-bound preparation, interruption and recovery. See [Blender production](phase1-blender.md).
 - [x] Complete reproducible v0.1.6 development packages and actual installed-host Blender production lifecycle acceptance, including native Codex/Claude generation, owner publication, two immutable versions, legacy compatibility and reinstall recovery.
-- [ ] Implement structured quality validation and remaining reusable asset capability contracts relevant to this core gate.
+- [x] Implement and verify scoped structured quality validation, actual geometry/scene measurements, plan-bound quality gates, bounded owner-approved transform correction, recovery, rollback and downstream invalidation at the source gate. See [quality validation and correction](phase1-quality.md).
+- [ ] Build and verify native v0.1.7 cross-host quality validation, authorization and reinstall lifecycle. Complete final [Phase 1 audit](capability-matrix.md) before closing the gate.
 
 See [initial Phase 1 core](phase1-core.md), [production planning](phase1-production.md), [plugin packaging](phase1-packaging.md), [authorized Unreal operations](phase1-unreal.md) and [durable external production](phase1-external-production.md) for actual evidence, commands and scope.
 

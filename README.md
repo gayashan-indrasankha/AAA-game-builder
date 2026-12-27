@@ -38,6 +38,8 @@ The long-term goal is AAA-caliber game production, including consistent story an
 | [Immutable asset version evolution](docs/phase1-asset-versions.md) | Owner review and activation, historical versions, exact-version scene upgrade and migration |
 | [Validated local OBJ import](docs/phase1-obj-import.md) | Strict source contract, real importer, immutable publication and recovery |
 | [Local Blender asset production](docs/phase1-blender.md) | Pinned original geometry profile, editable sources, plan-bound review and verified Unreal import |
+| [Structured quality validation](docs/phase1-quality.md) | Versioned thresholds, actual measurement, dependency gates and bounded approved correction |
+| [Capability matrix and Phase 1 audit](docs/capability-matrix.md) | Verified capabilities and remaining acceptance gates |
 | [Cross-agent handoff and complete setup](docs/agent-handoff.md) | Setup, diagnostic inventory, Git workflow and reusable resume prompt |
 | [Adaptive engineering agents](docs/multi-agent-architecture.md) | Development roles, native Codex configuration and validation |
 | [Routing policy](docs/model-routing-policy.md) | Task classification, escalation, model availability and fallback |

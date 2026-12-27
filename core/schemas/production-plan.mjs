@@ -78,6 +78,8 @@ export const taskSchema = z.strictObject({ id: stableId, title: label, descripti
   expectedArtifacts: z.array(artifact).min(1).max(64), acceptanceCriteria: z.array(criterion).min(1).max(128),
   maxAttempts: z.number().int().min(1).max(5), timeoutMs: z.number().int().min(50).max(420_000),
   external: externalContract.optional(),
+  qualityCorrection: z.strictObject({ correctionId: stableId, runDigest: z.string().regex(/^[a-f0-9]{64}$/) }).optional(),
+  qualityProfile: z.strictObject({ profileId: stableId, version: z.number().int().positive(), profileDigest: z.string().regex(/^[a-f0-9]{64}$/) }).optional(),
 }).superRefine((task, context) => {
   const external = task.external;
   const names = [...Object.values(externalNames), ...Object.values(assetExternalNames), blenderExternalName];
@@ -95,6 +97,10 @@ export const taskSchema = z.strictObject({ id: stableId, title: label, descripti
   if (external?.schemaVersion === 3 && !task.bibleInputs.entityIds.includes(external.operation.assetId)) {
     context.addIssue({ code: 'custom', message: 'Blender generation requires its approved asset as a declared Bible input' });
   }
+  if (task.qualityCorrection && (external?.operation.kind !== 'apply' || external.operation.changes.length !== 1 || external.operation.changes[0].kind !== 'set_transform')) {
+    context.addIssue({ code: 'custom', message: 'Quality correction must be one typed transform mutation' });
+  }
+  if (task.qualityProfile && !['inspect', 'inspect_assets'].includes(external?.operation.kind)) context.addIssue({ code: 'custom', message: 'Quality profiles require a matching read-only external inspection task' });
 });
 
 export function topologicalTasks(tasks) {

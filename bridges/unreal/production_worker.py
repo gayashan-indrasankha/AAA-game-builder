@@ -205,7 +205,7 @@ def import_obj(project_file, package, material_package, source_digest):
 def run_action(request):
     keys = ("project_file", "project_id", "operation_id", "action", "changes", "level_ids")
     fields(request, keys + ("asset_package", "material_package", "source_digest") if request.get("action") == "import_obj" else
-           keys + ("asset_packages",) if request.get("action") in ("inspect_assets", "inspect_import") else
+           keys + ("asset_packages",) if request.get("action") in ("inspect_assets", "inspect_import", "inspect_quality_assets") else
            keys + ("registered_assets",) if "registered_assets" in request else keys)
     identifier(request["project_id"])
     identifier(request["operation_id"])
@@ -215,11 +215,11 @@ def run_action(request):
     if action == "import_obj":
         require(not changes and not level_ids, "Import cannot change managed levels")
         return [], [], [import_obj(actual, request["asset_package"], request["material_package"], request["source_digest"])]
-    if action in ("inspect_assets", "inspect_import"):
+    if action in ("inspect_assets", "inspect_import", "inspect_quality_assets"):
         packages = request["asset_packages"]
         require(type(packages) is list and 1 <= len(packages) <= 8 and not changes and not level_ids, "Invalid asset inspection")
         require(action != "inspect_import" or len(packages) == 1, "Expected one imported package")
-        return [], [], [mesh_report(package, action == "inspect_import") for package in packages]
+        return [], [], [mesh_report(package, action != "inspect_assets") for package in packages]
     require(action in ("inspect", "apply") and type(changes) is list and type(level_ids) is list
             and len(changes) <= 8 and len(level_ids) <= 8, "Invalid request shape")
     require(all(identifier(value) for value in level_ids) and len(set(level_ids)) == len(level_ids), "Invalid level IDs")

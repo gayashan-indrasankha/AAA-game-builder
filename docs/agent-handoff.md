@@ -49,7 +49,7 @@ In the same Codex client, resume the exact thread or session where possible. Ses
 
 ## Current capability and gate
 
-Phase 0 authenticated editor/host feasibility passed for the tested Windows workstation and disposable Unreal 5.9.0 fixture. Phase 1 includes verified local v0.1.6 packages for immutable asset versions, approved actor upgrades, constrained original OBJ import, Blender 5.3.0 original parametric tetrahedra, editable source evidence and plan-bound staged Unreal review. Real source recovery, regressions, native Codex/Claude generation and reinstall checks passed. Review `docs/status.md` and `docs/phase1-blender.md`. The next unmet core milestone is structured quality validation and bounded correction with durable criteria and evidence on accepted assets and scenes. Phase 1 is open.
+Phase 0 authenticated editor/host feasibility passed for the tested Windows workstation and disposable Unreal 5.9.0 fixture. Phase 1 includes verified local v0.1.6 packages for immutable asset versions, approved actor upgrades, constrained original OBJ import and Blender 5.3.0 generated geometry. The quality source gate adds immutable schema-7 profiles, actual asset/level measurements, plan-bound quality gates and bounded owner-approved transform correction. Review `docs/status.md`, `docs/phase1-quality.md` and `docs/capability-matrix.md`. Complete v0.1.7 reproducible build and actual native cross-host quality lifecycle acceptance before the Phase 1 closeout. Phase 1 is open.
 
 ## Host instructions
 

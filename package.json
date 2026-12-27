@@ -1,6 +1,6 @@
 {
   "name": "aaa-game-builder",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "private": true,
   "type": "module",
   "engines": { "node": ">=24 <25" },
@@ -23,7 +23,9 @@
     "test:obj-import": "node tests/integration/obj-import.mjs",
     "test:obj-import-fencing": "node tests/integration/obj-import-fencing.mjs",
     "test:blender": "node tests/integration/blender-production.mjs",
-    "test:blender-plan": "node tests/integration/blender-plan.mjs"
+    "test:blender-plan": "node tests/integration/blender-plan.mjs",
+    "test:quality-contract": "node tests/integration/quality-contract.mjs",
+    "test:quality": "node tests/integration/quality-engine.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",

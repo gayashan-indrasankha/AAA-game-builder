@@ -2,6 +2,8 @@
 
 The product must demonstrate more than basic code or visuals. Its central value proposition is high-quality coherent, playable production combining story, natural motion, acting, audio, cinematics and gameplay. This is an evaluation plan, not a result.
 
+The current source implements the first real reusable [quality validation and bounded correction engine](phase1-quality.md), including explicit automated, unavailable and human-review outcomes. See the [capability matrix](capability-matrix.md) for verified measurements, limits and remaining Phase 1 gate.
+
 ## Quality contract per generated scene
 
 - Narrative: stable story/character/world IDs, timeline continuity, dialogue conditions, objectives, correct player/NPC state.

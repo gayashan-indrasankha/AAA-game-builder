@@ -63,3 +63,15 @@ dependency ordering and `blender_review` artifact. A succeeded job has produced
 a review; owner publication is a separate action. Reconcile interrupted jobs
 and editor operations before retry. Restrict generation to the supported fixed
 profile and preserve the historical version references.
+
+With owner-enabled schema 7, use `quality_capabilities` and `quality_profiles`
+to discover supported measured criteria and exact approved profile versions.
+Use read-only `quality_preview` or job-authorized `quality_validate` for actual
+fresh editor measurements, and `quality_run_read` for persistent scoped evidence.
+Read-only inspection tasks can bind the approved `qualityProfile` reference and
+block dependent work on required quality failures. Use `quality_correction_propose`
+for a measured actor transform defect, then present the exact generated production
+plan for local owner approval. Execute through the existing production job tools,
+reconcile uncertainty before retry, and revalidate with the correction UUID.
+Record unsupported checks and human-review requirements explicitly. Preserve
+immutable profile/evidence versions, and keep correction attempts bounded.

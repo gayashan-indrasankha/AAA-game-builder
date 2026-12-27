@@ -249,3 +249,40 @@ Other forms, arbitrary Blender files/scripts, advanced mesh processing,
 materials, textures and animation are outside this capability. Active Blender
 processes block execution and recovery until verified idle, so close Blender
 before running generation or reconciling an interruption.
+
+### Structured quality validation and correction
+
+The local owner explicitly enables schema 7 with the same-root grants. Stop
+active sessions and reconcile pending external operations first.
+
+```powershell
+node runtime/scripts/unreal-project.mjs enable-quality --grant "<Unreal grant>" --memory-grant "<memory grant>"
+```
+
+Discover `quality_capabilities`. Propose an immutable quality profile with
+`quality_profile_propose` using exact asset version pins or managed level and
+complete asset scope, stable criterion IDs, typed expected measurements and
+tolerances, severity, required flags and bounded correction limits. The local
+owner reviews the proposal and digest, then approves explicitly:
+
+```powershell
+node runtime/scripts/quality.mjs approve-profile --memory-grant "<memory grant>" --unreal-grant "<Unreal grant>" --proposal "<proposal UUID>" --proposal-digest "<reviewed SHA-256>" --approve
+```
+
+`quality_preview` performs actual read-only inspection without a memory result
+write. `quality_validate` persists actual measured evidence using the existing
+job grant and editor read/execute authorization. Read historical evidence and
+current scoped validity with `quality_run_read`. Approved read-only inspection
+plans may bind `qualityProfile` (profile UUID, version and digest), creating a
+persistent quality run at the job operation UUID. Required failures block work
+and retain measured evidence. Unsupported checks and human review have explicit
+outcomes. The initial scope is exact static mesh geometry, material and source
+integrity, managed actor identity, placement and transform measurements.
+
+`quality_correction_propose` prepares exactly one scoped transform mutation
+from a measured failed run. The resulting production proposal requires normal
+local `plan-approve`, then queue/run through production tools. Reconcile a
+pending operation before retry. Use `quality_validate` with `correctionId` after
+the accepted mutation to independently reopen and measure the result. Inspect
+the immutable history and rollback checkpoint with `quality_correction_read`.
+Quality preview and validation cannot change live game packages.
