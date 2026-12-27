@@ -141,6 +141,11 @@
 - Actual quality inspection cancellation/controller interruption and reconciliation passed. `quality-failures.mjs` demonstrated real read-only preview, stale revision rejection, correction timeout and exhausted retry, and profile supersession. `quality-plan-gate.mjs` passed genuine asset measurement, dependent job ordering and controlled evidence-integrity invalidation. Controlled contract, Game Bible, local orchestration, OBJ parser and actual primitive external lost-acknowledgement regression passed.
 - Source acceptance passed for the bounded profile. Build and verify v0.1.7 local packages and native Codex/Claude quality workflows, authorization and reinstall persistence. v0.1.6 remains the verified distribution until this gate passes. See [quality validation](phase1-quality.md) and [Phase 1 audit](capability-matrix.md) for commands, limitations and remaining work.
 
+## 2026-12-27 — quality package candidate checkpoint
+
+- Source checkpoint `8682a12fc34d66e70d12b5147dd33277b015da01` synchronized to GitHub. Both independent v0.1.7 candidate builds matched, archive SHA-256/privacy checks and extracted marketplace integrity passed, and both included the identical 3,695 shared runtime files. Actual extracted CLI migration, owner quality profile approval and SDK-bound fresh Unreal quality measurement passed on the earlier disposable v0.1.6 Blender asset fixture, preserving both immutable asset records.
+- The subscription allowance approached exhaustion. Prepared native quality host fixture and Codex/Claude evidence harnesses, with a disposable migrated outside-checkout workspace and distinct validation request IDs. Next perform actual native Codex and Claude install, quality run, foreign-project rejection, legacy compatibility and uninstall/reinstall continuity using the exact commands in [quality validation](phase1-quality.md), then close the package gate if all tests pass. v0.1.6 remains the verified distribution and Phase 1 remains open. No public release was published.
+
 ## Status update template
 
 Date / task / relevant requirement and decision IDs / changes / actual test commands and observed outcomes / blockers / next action.

@@ -66,4 +66,35 @@ npm.cmd run test:external -- --unreal-root "<verified UE root>" --lost-ack-only
 
 Quality metrics are scoped deterministic asset/managed actor measurements. Broader environments, collision, texture/render fidelity, animation, facial acting, voice/audio/cinematic timing, story, gameplay and performance measurements require their own real validators. Human-review requirements have explicit outcomes. Correction supports a single known actor transform at a time; asset redesign, material changes and artistic intervention remain owner-reviewed future capabilities.
 
-Complete reproducible v0.1.7 packages and actual native Codex/Claude quality tool discovery, shared validation evidence and reinstall continuity before closing the distribution gate. No public release has been published. See [Phase 1 audit and capability matrix](capability-matrix.md).
+## Candidate package evidence and exact continuation
+
+Source checkpoint `8682a12fc34d66e70d12b5147dd33277b015da01`. Both local development builds produced byte-identical archives. The candidate archives and SHA-256 sidecar are under `dist/0.1.7-candidate`; reproduction is under `dist/repro-0.1.7-candidate`.
+
+| Candidate archive | SHA-256 |
+| --- | --- |
+| `codex-aaa-game-builder-0.1.7.zip` | `10807ffbd8271bb2e9ef84195074751af9ab0e15338ba280418808d892bee6f6` |
+| `claude-code-aaa-game-builder-0.1.7.zip` | `d30b905b43b3858f95d1b5e1663bde5bf3d0cb9df1f44f121f0c302ded61bc97` |
+
+Independent extracted marketplace verification and comparison of all 3,695 shared runtime files passed outside the checkout. The archive privacy scan excluded local grants, journals and fixture artifacts. The extracted v0.1.7 CLI explicitly migrated the earlier disposable v0.1.6 outside-checkout Blender host fixture and approved an exact geometry/integrity profile, preserving the two previously approved asset records. A separate actual SDK connection to the extracted launcher discovered the quality tools and performed a genuine read-only Unreal asset reopen with a persisted passing quality measurement. This is packaged-runtime preflight evidence.
+
+The subscription window approached exhaustion before actual native Codex/Claude install and reinstall measurements. Prepared `tests/integration/quality-host-fixture.mjs`, extended the native Codex harness with `--quality run/read`, and extended the Claude stream verifier with `--quality run/read` (syntax checks passed). The prepared disposable workspace contains `quality-host-fixture.json` with exact distinct requests for the two remaining host validations; the extracted preflight used its own separate run UUID.
+
+Resume with the verified candidate archives. Extract them into stable isolated directories if needed, install both using the native marketplace instructions in [plugin packaging](phase1-packaging.md), and use the already prepared disposable workspace with its quality metadata. To prepare a new disposable fixture instead, use a completed outside-checkout v0.1.6 `obj-host-fixture` and run:
+
+```powershell
+node tests/integration/quality-host-fixture.mjs "<disposable workspace>" "<extracted candidate runtime>" setup
+node "<extracted Codex runtime>/scripts/unreal-project.mjs" codex-config --grant "<editor grant>" --memory-grant "<memory grant>"
+# Merge the generated project binding into the isolated trusted Codex fixture.
+python tests/integration/plugin-codex.py "<workspace>" "<isolated Codex home>" --quality run
+```
+
+For actual Claude Code use its native local-scope plugin and first-party subscription. In a bounded print session with the documented MCP startup wait, call `quality_run_read` for `codexRequest.runId` and `quality_validate` with the exact `claudeRequest` from the private fixture metadata. Test foreign-project authorization and verify the actual stream result. Then uninstall and reinstall both native registrations, compare the project journals and accepted package/source hashes, and recover both validation runs through each host:
+
+```powershell
+python tests/integration/plugin-claude-evidence.py "<private Claude stream log>" "<workspace>/quality-host-fixture.json" --quality run
+python tests/integration/plugin-codex.py "<workspace>" "<isolated Codex home>" --quality read
+python tests/integration/plugin-claude-evidence.py "<private Claude read log>" "<workspace>/quality-host-fixture.json" --quality read
+node tests/integration/quality-host-fixture.mjs "<workspace>" "<extracted candidate runtime>" verify
+```
+
+Native v0.1.7 installation, tool discovery, authorized quality calls, lifecycle and compatibility acceptance remain pending. v0.1.6 remains the last verified distribution. No public release has been published. See [Phase 1 audit and capability matrix](capability-matrix.md).

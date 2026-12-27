@@ -4,7 +4,7 @@ import json
 import pathlib
 
 
-def verify(log, fixture, external=False, obj_import=None):
+def verify(log, fixture, external=False, obj_import=None, quality=None):
     ids = json.loads(fixture.read_text(encoding="utf-8"))
     messages = [json.loads(line) for line in log.read_text(encoding="utf-8-sig").splitlines() if line.strip()]
     initialized = next(m for m in messages if m["type"] == "system" and m.get("subtype") == "init")
@@ -27,6 +27,18 @@ def verify(log, fixture, external=False, obj_import=None):
                 data = json.loads(raw if isinstance(raw, str) else raw[0]["text"])
                 results.setdefault(calls[item["tool_use_id"]]["name"][len(prefix):], []).append((data, item.get("is_error", False)))
     assert any(m["type"] == "result" and m["subtype"] == "success" and not m["is_error"] for m in messages)
+    if quality:
+        runs = results["quality_run_read"]
+        expected = [ids["codexRequest"]["runId"]] if quality == "run" else [ids["codexRequest"]["runId"], ids["claudeRequest"]["runId"]]
+        for run_id in expected:
+            result = next(data for data, error in runs if not error and data["runId"] == run_id)
+            assert result["result"]["report"]["outcome"] == "passed" and result["validity"] == "current"
+        if quality == "run":
+            result, error = results["quality_validate"][0]
+            assert not error and result["runId"] == ids["claudeRequest"]["runId"] and result["result"]["report"]["outcome"] == "passed"
+            assert result["result"]["profileDigest"] == ids["profile"]["profileDigest"]
+        print(f"PASS actual Claude quality {quality} and shared persistent evidence")
+        return
     if obj_import:
         generated = "blender" in ids["codexRequest"]
         inspect_tool = "blender_asset_spec_inspect" if generated else "unreal_asset_source_inspect"
@@ -99,5 +111,6 @@ if __name__ == "__main__":
     parser.add_argument("fixture", type=pathlib.Path)
     parser.add_argument("--external", action="store_true")
     parser.add_argument("--obj-import", choices=("propose", "read"))
+    parser.add_argument("--quality", choices=("run", "read"))
     args = parser.parse_args()
-    verify(args.log, args.fixture, args.external, args.obj_import)
+    verify(args.log, args.fixture, args.external, args.obj_import, args.quality)

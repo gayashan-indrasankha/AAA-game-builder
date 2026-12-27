@@ -10,7 +10,7 @@ import time
 import uuid
 
 
-def exercise(workspace, home, absent=False, unreal=False, external=False, obj_import=None):
+def exercise(workspace, home, absent=False, unreal=False, external=False, obj_import=None, quality=None):
     env = dict(os.environ, CODEX_HOME=str(home))
     process = subprocess.Popen(["codex.exe", "app-server", "--stdio", "--strict-config"],
                                cwd=workspace, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -36,7 +36,7 @@ def exercise(workspace, home, absent=False, unreal=False, external=False, obj_im
         nonlocal counter
         counter += 1
         send({"id": counter, "method": method, "params": params})
-        deadline = time.monotonic() + (450 if external or obj_import else 90)
+        deadline = time.monotonic() + (450 if external or obj_import or quality else 90)
         while True:
             msg = messages.get(timeout=max(0, deadline - time.monotonic()))
             if msg is None:
@@ -77,6 +77,26 @@ def exercise(workspace, home, absent=False, unreal=False, external=False, obj_im
             else:
                 assert not reply.get("isError"), reply
             return data
+
+        if quality:
+            ids = json.loads((workspace / "quality-host-fixture.json").read_text())
+            assert "quality_validate" in server["tools"] and "quality_correction_propose" in server["tools"]
+            assert not any(name.startswith("quality_") and "approve" in name for name in server["tools"])
+            if quality == "run":
+                request = ids["codexRequest"]
+                profile = call("quality_profile_read", {"projectId": ids["projectId"], "profileId": request["profileId"], "version": request["version"]})
+                assert profile["profileDigest"] == ids["profile"]["profileDigest"]
+                result = call("quality_validate", request)
+                assert result["result"]["report"]["outcome"] == "passed"
+                assert call("quality_validate", request)["replayed"]
+                call("quality_run_read", {"projectId": str(uuid.uuid4()), "runId": request["runId"]}, "UNAUTHORIZED")
+                print("PASS actual installed Codex quality measurement, exact profile, idempotent replay and foreign-project rejection")
+            else:
+                for key in ("codexRequest", "claudeRequest"):
+                    result = call("quality_run_read", {"projectId": ids["projectId"], "runId": ids[key]["runId"]})
+                    assert result["result"]["report"]["outcome"] == "passed" and result["validity"] == "current"
+                print("PASS actual reinstalled Codex quality history across hosts")
+            return
 
         if obj_import:
             ids = json.loads((workspace / "obj-host-fixture.json").read_text())
@@ -195,5 +215,6 @@ if __name__ == "__main__":
     parser.add_argument("--unreal", action="store_true")
     parser.add_argument("--external", action="store_true")
     parser.add_argument("--obj-import", choices=("propose", "read"))
+    parser.add_argument("--quality", choices=("run", "read"))
     args = parser.parse_args()
-    exercise(args.workspace.resolve(), args.home.resolve(), args.absent, args.unreal, args.external, args.obj_import)
+    exercise(args.workspace.resolve(), args.home.resolve(), args.absent, args.unreal, args.external, args.obj_import, args.quality)

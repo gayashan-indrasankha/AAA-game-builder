@@ -10,7 +10,7 @@ The source of truth is the verified implementation, actual test evidence and dev
 | Validate assets, transforms, scene dependencies and engine state | Actual v0.1.7 source quality measurement recorded exact profiles, independent asset and scene inspection, measured failure, explicit unavailable/human review, owner correction and revalidation. |
 | Repeat without duplicate assets/actors, idempotent evidence and scoped revalidation | Actual generation/placement/review history and current quality replay, correction identity and scoped dependency invalidation. |
 | Truthful failure, cancellation, interruption, retry and rollback | Actual editor/Blender and controller process tests, quality cancellation/read-only recovery and correction timeout, lost acknowledgement and correction rollback. |
-| Clean install/uninstall and reproducible packages from both hosts | Verified for v0.1.6. Build v0.1.7 and complete actual installed-host quality validation, authorization and persistent reinstall checks. |
+| Clean install/uninstall and reproducible packages from both hosts | Verified for v0.1.6. v0.1.7 candidate builds reproduce, extracted integrity and genuine shared MCP quality preflight passed. Actual installed-host quality validation, authorization and persistent reinstall checks remain pending. |
 | No unrestricted shell, arbitrary remote scripts or unrestricted files | Fixed typed allowlists, separate owner approval and editor/memory grant fencing. |
 
 | Quality domain | Implemented and actually measured at source | Remaining evidence |
