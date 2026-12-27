@@ -1,16 +1,16 @@
 import { parseArgs } from 'node:util';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { registerUnrealProject, updateUnrealPermissions, enableUnrealProduction, enableUnrealAssets, enableUnrealAssetVersions, enableUnrealAssetImports, UnrealProject } from '../core/state/unreal-project.mjs';
+import { registerUnrealProject, updateUnrealPermissions, enableUnrealProduction, enableUnrealAssets, enableUnrealAssetVersions, enableUnrealAssetImports, enableBlenderAssets, UnrealProject } from '../core/state/unreal-project.mjs';
 import { GameMemory } from '../core/state/game-memory.mjs';
 
 const { positionals, values } = parseArgs({ allowPositionals: true, options: {
   project: { type: 'string' }, 'unreal-root': { type: 'string' }, grant: { type: 'string' },
   read: { type: 'boolean' }, write: { type: 'boolean' }, execute: { type: 'boolean' }, rollback: { type: 'boolean' },
-  'confirm-exclusive': { type: 'boolean' }, 'read-only': { type: 'boolean' }, 'memory-grant': { type: 'string' },
+  'confirm-exclusive': { type: 'boolean' }, 'read-only': { type: 'boolean' }, 'memory-grant': { type: 'string' }, 'blender-exe': { type: 'string' },
 } });
 const [command] = positionals;
-if (positionals.length !== 1) throw new Error('Choose register, permissions, enable-production, enable-assets, enable-asset-versions, enable-asset-imports, describe, recover or codex-config');
+if (positionals.length !== 1) throw new Error('Choose register, permissions, enable-production, enable-assets, enable-asset-versions, enable-asset-imports, enable-blender, describe, recover or codex-config');
 const permissions = Object.fromEntries(['read', 'write', 'execute', 'rollback'].map(key => [key, Boolean(values[key])]));
 let result;
 if (command === 'register') {
@@ -21,10 +21,15 @@ if (command === 'register') {
   if (command === 'permissions') result = updateUnrealPermissions(resolve(values.grant), permissions);
   else if (command === 'enable-production') result = enableUnrealProduction(resolve(values.grant));
   else if (command === 'enable-assets') result = enableUnrealAssets(resolve(values.grant));
-  else if (['enable-asset-versions', 'enable-asset-imports'].includes(command)) {
+  else if (['enable-asset-versions', 'enable-asset-imports', 'enable-blender'].includes(command)) {
     if (!values['memory-grant']) throw new Error('Supply the same-root local --memory-grant for version coordination');
     const memory = new GameMemory(resolve(values['memory-grant']));
-    try { result = (command === 'enable-asset-imports' ? enableUnrealAssetImports : enableUnrealAssetVersions)(resolve(values.grant), memory); }
+    try {
+      if (command === 'enable-blender') {
+        if (!values['blender-exe']) throw new Error('Supply the reviewed existing local --blender-exe');
+        result = enableBlenderAssets(resolve(values.grant), memory, resolve(values['blender-exe']));
+      } else result = (command === 'enable-asset-imports' ? enableUnrealAssetImports : enableUnrealAssetVersions)(resolve(values.grant), memory);
+    }
     finally { memory.close(); }
   }
   else {

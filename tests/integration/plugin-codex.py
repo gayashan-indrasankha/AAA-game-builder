@@ -81,23 +81,34 @@ def exercise(workspace, home, absent=False, unreal=False, external=False, obj_im
         if obj_import:
             ids = json.loads((workspace / "obj-host-fixture.json").read_text())
             editor_id = ids["unrealProjectId"]
+            generated = "blender" in ids["codexRequest"]
+            inspect_tool = "blender_asset_spec_inspect" if generated else "unreal_asset_source_inspect"
+            propose_tool = "blender_asset_import_propose" if generated else "unreal_asset_import_propose"
             assert "unreal_asset_source_inspect" in server["tools"] and "unreal_asset_import_propose" in server["tools"]
+            assert inspect_tool in server["tools"] and propose_tool in server["tools"]
             assert not any("approve_import" in name for name in server["tools"])
             if obj_import == "propose":
                 proposal = ids["codexRequest"]
-                source = call("unreal_asset_source_inspect", {"projectId": editor_id, "sourcePath": proposal["source"]["path"],
-                                                                "materialPackage": proposal["materialPackage"]})
+                inspect_args = {"projectId": editor_id, "materialPackage": proposal["materialPackage"]}
+                if generated:
+                    inspect_args.update(proposalId=proposal["proposalId"], spec=proposal["blender"]["spec"])
+                    capabilities = call("production_capabilities", {"projectId": ids["projectId"]})
+                    assert any(item["executor"] == "blender.prepare_import" for item in capabilities["executors"])
+                else:
+                    inspect_args["sourcePath"] = proposal["source"]["path"]
+                source = call(inspect_tool, inspect_args)
                 assert source["source"] == proposal["source"] and source["materialDigest"] == proposal["materialDigest"]
                 request_args = {"projectId": editor_id, **proposal}
-                review = call("unreal_asset_import_propose", request_args)
+                review = call(propose_tool, request_args)
                 assert review["status"] == "pending" and review["candidate"]["version"] == proposal["version"]
                 assert review["candidate"]["source"]["digest"] == proposal["source"]["digest"]
                 assert review["candidate"]["importGeometry"]["triangles"] == proposal["source"]["geometry"]["triangles"]
-                replay = call("unreal_asset_import_propose", request_args)
+                if generated:
+                    assert review["candidate"]["blender"]["sourceDigest"] == proposal["source"]["digest"]
+                replay = call(propose_tool, request_args)
                 assert replay["replayed"] and replay["proposalDigest"] == review["proposalDigest"]
-                call("unreal_asset_source_inspect", {"projectId": str(uuid.uuid4()), "sourcePath": proposal["source"]["path"],
-                                                     "materialPackage": proposal["materialPackage"]}, "UNAUTHORIZED")
-                print("PASS actual installed Codex staged original OBJ, verified geometry and idempotent owner-review proposal")
+                call(inspect_tool, {**inspect_args, "projectId": str(uuid.uuid4())}, "UNAUTHORIZED")
+                print(f"PASS actual installed Codex staged original {'Blender asset' if generated else 'OBJ'}, verified geometry and idempotent owner-review proposal")
             else:
                 history = call("unreal_asset_history", {"projectId": editor_id, "assetId": ids["assetId"]})
                 assert [item["recordDigest"] for item in history] == [ids["first"]["recordDigest"], ids["second"]["recordDigest"]]
@@ -105,9 +116,11 @@ def exercise(workspace, home, absent=False, unreal=False, external=False, obj_im
                 for version, key in ((1, "first"), (2, "second")):
                     record = call("unreal_asset_read", {"projectId": editor_id, "assetId": ids["assetId"], "version": version})
                     assert record["recordDigest"] == ids[key]["recordDigest"] and record["source"]["digest"] == ids[key]["sourceDigest"]
-                replay = call("unreal_asset_import_propose", {"projectId": editor_id, **ids["codexRequest"]})
+                    if generated:
+                        assert record["blender"]["blendDigest"] == ids[key]["blendDigest"]
+                replay = call(propose_tool, {"projectId": editor_id, **ids["codexRequest"]})
                 assert replay["replayed"] and replay["status"] == "approved"
-                print("PASS actual reinstalled Codex reads both committed immutable OBJ versions and replays reviewed proposal")
+                print(f"PASS actual reinstalled Codex reads both committed immutable {'Blender' if generated else 'OBJ'} versions and replays reviewed proposal")
             return
 
         if external:

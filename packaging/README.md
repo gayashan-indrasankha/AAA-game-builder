@@ -205,3 +205,47 @@ publication is replayable using the exact original approval operation ID. Keep
 private snapshots and historical packages. Generic checkpoint rollback applies
 to managed maps and refuses committed asset package removal. Both hosts use the
 same local registry.
+
+### Original Blender asset production
+
+The schema-6 migration authorizes the verified local Blender 5.3.0 Windows build
+(build hash 02f0899d78e3) without installing or updating it. Run the bundled
+`runtime/scripts/blender-discover.ps1` to locate candidates and review the selected
+executable. Stop active project sessions and close Blender before the local owner runs:
+
+```powershell
+node runtime/scripts/unreal-project.mjs enable-blender --grant "<Unreal grant>" --memory-grant "<memory grant>" --blender-exe "<existing blender.exe>"
+```
+
+This explicit upgrade fences prior runtimes and preserves both permission sets,
+asset history and project files. Restart the hosts with the intended runtime.
+`blender_asset_spec_inspect` accepts a stable proposal UUID, an existing local
+material package and an original spec such as
+`{"schemaVersion":1,"kind":"right_tetrahedron","origin":[10,20,30],"dimensions":[100,50,30]}`.
+Positions and positive dimensions are integer centimeters. The preview returns
+the exact Blender pin, predicted geometry and digest, material pin and current
+revisions. Submit those unchanged with the approved original Bible asset UUID,
+intended version and expected active version to `blender_asset_import_propose`.
+The runtime invokes the fixed offline Blender worker, saves and reopens its
+editable `.blend`, verifies the native geometry-only OBJ export and stages a
+real Unreal import. The generated source belongs to the private operation
+snapshot; the logical source path identifies the export and is never an inbox
+write. Review and approve via the same local `approve-import` workflow above.
+
+For an approved production plan, `blender.prepare_import` requires external
+contract schema 3 with operation `prepare_blender_import`, the exact asset UUID,
+version, active parent, Blender specification and executable digest, source
+digest, material package and digest, expected editor revision and registered
+project root. Use `production_capabilities` for its required scopes and one
+`blender_review` artifact. The job prepares an immutable review and can depend
+on approved local tasks. After successful review acceptance, the local owner
+may publish its exact proposal and activate the version separately. Subsequent
+Unreal placement plans bind the approved version record digest. If a plan-bound
+review remains uncertain, recover the production attempt and any pending editor
+operation before retry. Keep the private generated OBJ and Blender source files.
+
+The verified profile creates a single original asymmetric right tetrahedron.
+Other forms, arbitrary Blender files/scripts, advanced mesh processing,
+materials, textures and animation are outside this capability. Active Blender
+processes block execution and recovery until verified idle, so close Blender
+before running generation or reconciling an interruption.

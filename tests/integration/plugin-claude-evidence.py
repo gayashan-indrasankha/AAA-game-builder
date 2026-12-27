@@ -28,16 +28,22 @@ def verify(log, fixture, external=False, obj_import=None):
                 results.setdefault(calls[item["tool_use_id"]]["name"][len(prefix):], []).append((data, item.get("is_error", False)))
     assert any(m["type"] == "result" and m["subtype"] == "success" and not m["is_error"] for m in messages)
     if obj_import:
+        generated = "blender" in ids["codexRequest"]
+        inspect_tool = "blender_asset_spec_inspect" if generated else "unreal_asset_source_inspect"
+        propose_tool = "blender_asset_import_propose" if generated else "unreal_asset_import_propose"
         if obj_import == "propose":
             prior, error = results["unreal_asset_read"][0]
             assert not error and prior["recordDigest"] == ids["first"]["recordDigest"]
-            source, error = results["unreal_asset_source_inspect"][0]
+            source, error = results[inspect_tool][0]
             assert not error and source["source"] == ids["claudeRequest"]["source"]
-            review, error = results["unreal_asset_import_propose"][0]
+            review, error = results[propose_tool][0]
             assert not error and review["status"] == "pending" and review["proposalId"] == ids["claudeRequest"]["proposalId"]
             assert review["candidate"]["version"] == 2 and review["candidate"]["source"]["digest"] == source["source"]["digest"]
             assert review["candidate"]["importGeometry"]["triangles"] == source["source"]["geometry"]["triangles"]
-            print("PASS actual installed Claude reads Codex-approved OBJ and stages the distinct version-2 candidate")
+            if generated:
+                assert review["candidate"]["blender"]["sourceDigest"] == source["source"]["digest"]
+                assert prior["blender"]["blendDigest"] == ids["first"]["blendDigest"]
+            print(f"PASS actual installed Claude reads Codex-approved {'Blender asset' if generated else 'OBJ'} and stages the distinct version-2 candidate")
         else:
             history, error = results["unreal_asset_history"][0]
             assert not error and [item["recordDigest"] for item in history] == [ids["first"]["recordDigest"], ids["second"]["recordDigest"]]
@@ -45,6 +51,8 @@ def verify(log, fixture, external=False, obj_import=None):
             for version, key in ((1, "first"), (2, "second")):
                 record = next(data for data, error in results["unreal_asset_read"] if not error and data["version"] == version)
                 assert record["recordDigest"] == ids[key]["recordDigest"] and record["source"]["digest"] == ids[key]["sourceDigest"]
+                if generated:
+                    assert record["blender"]["blendDigest"] == ids[key]["blendDigest"]
             print("PASS actual reinstalled Claude revalidates both immutable imported versions and activation history")
         return
     if external:

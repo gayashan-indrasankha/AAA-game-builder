@@ -11,11 +11,16 @@ import { UnrealProject } from '../state/unreal-project.mjs';
 import { AssetRegistry } from '../state/asset-registry.mjs';
 import { compareAssetVersions } from '../schemas/asset-registry.mjs';
 import { withUnrealExecutors } from './unreal-executors.mjs';
+import { AssetImporter } from '../state/asset-import.mjs';
+import { assertBlenderIdle, expectedBlenderSource, verifyInstallation } from '../../bridges/blender/geometry.mjs';
+import { dependencyFile } from '../state/asset-registry.mjs';
+import { assertAcceptedBlenderReview, blenderPlanRequest, blenderReviewReceipt } from './blender-review.mjs';
 
 const reject = (code, message) => { throw new MemoryError(code, message); };
 const json = JSON.stringify;
 const parse = JSON.parse;
-const required = task => ['read', 'execute', ...(task.external.operation.kind === 'apply' ? ['write'] : [])];
+const isBlender = task => task.external?.schemaVersion === 3;
+const required = task => ['read', 'execute', ...(task.external.operation.kind === 'apply' || isBlender(task) ? ['write'] : [])];
 const resources = task => task.external.levelIds.map(levelFile).sort();
 const assetPins = task => task.external?.assets ?? [];
 const sortedPins = pins => [...pins].sort(compareAssetVersions);
@@ -50,13 +55,37 @@ export class ExternalCoordinator {
           editor.assetRegistry.verifyBindings(editor.project.id, assetPins(task));
           editor.assetRegistry.verifyPlacementVersions(task.external.operation.changes);
         }
+        if (isBlender(task)) {
+          const { operation } = task.external;
+          const initial = editor.assetRegistry?.row(operation.assetId), state = editor.state();
+          if (editor.project.schemaVersion !== 6 || schemaVersion(this.db) !== 6
+            || editor.assetRegistry.canon(operation.assetId).asset.provenance.status !== 'original'
+            || operation.expectedActiveVersion !== (initial ? editor.assetRegistry.activeVersion(operation.assetId) : 0)
+            || operation.version !== (initial ? editor.assetRegistry.nextVersion(operation.assetId) : 1)
+            || state.revision !== task.external.expectedEditorRevision
+            || expectedBlenderSource(randomUUID(), operation.blender.spec).digest !== operation.sourceDigest
+            || dependencyFile(editor.project, operation.materialPackage).digest !== operation.materialDigest
+            || parse(state.inventory)['Content/' + operation.materialPackage.slice(6) + '.uasset'] !== operation.materialDigest) reject('BLENDER_CONTRACT', 'Blender plan requires the approved original asset, exact source, material and grant');
+          verifyInstallation(editor.project.blender, operation.blender);
+          // The owner publication gate currently revalidates local ancestors.
+          // A review cannot consume a mutable external upstream receipt.
+          const byId = new Map(plan.tasks.map(item => [item.id, item])), upstream = [...task.dependsOnTaskIds], seen = new Set();
+          while (upstream.length) {
+            const item = byId.get(upstream.pop());
+            if (seen.has(item.id)) continue;
+            seen.add(item.id);
+            if (item.external) reject('BLENDER_CONTRACT', 'Blender review currently requires local-only upstream dependencies');
+            upstream.push(...item.dependsOnTaskIds);
+          }
+        }
       }
     } finally { if (!this.unreal) editor.close(); }
   }
   matches(task) {
     return Boolean(this.unreal?.project.schemaVersion >= 2 && task.external && task.external.workspace === this.memory.grant.workspace
       && task.external.workspace === this.unreal.project.workspace && task.external.unrealProjectId === this.unreal.project.id
-      && (task.external.schemaVersion === 1 || (this.unreal.project.schemaVersion >= 3 && this.unreal.assetRegistry)));
+      && (task.external.schemaVersion === 1 || (this.unreal.project.schemaVersion >= 3 && this.unreal.assetRegistry))
+      && (!isBlender(task) || this.unreal.project.schemaVersion === 6));
   }
   ancestors(job) {
     const byTask = new Map(jobsFor(this.db, job.plan_id, job.plan_revision).map(row => [row.task_id, row]));
@@ -85,6 +114,14 @@ export class ExternalCoordinator {
       this.unreal.assetRegistry.verifyBindings(this.unreal.project.id, [...new Map(pins.map(pin => [json(pin), pin])).values()]);
       for (const [index, item] of lineage.entries()) this.verifyAcceptedAssetEvidence(item, tasks[index]);
     }
+    for (const [index, item] of lineage.entries()) if (isBlender(tasks[index]) && item.status === 'succeeded') this.verifyAcceptedBlender(item);
+  }
+  verifyAcceptedBlender(job) {
+    const artifact = this.db.prepare('SELECT * FROM production_artifacts WHERE job_id=?').get(job.id);
+    const attempt = artifact && externalAttempt(this.db, artifact.attempt_id);
+    if (!attempt) reject('BLENDER_REVIEW_CHANGED', 'Accepted Blender review attempt is missing');
+    const binding = parse(attempt.binding);
+    assertAcceptedBlenderReview(this.unreal.assetRegistry, binding, this.unreal.assetRegistry.versionProposal(this.unreal.project.id, binding.operationId));
   }
   verifyAcceptedAssetEvidence(job, task) {
     if (!assetPins(task).length || job.status !== 'succeeded') return;
@@ -147,6 +184,7 @@ export class ExternalCoordinator {
       if (!this.matches(task)) return false;
       try {
         this.verifyAcceptedAssetEvidence(job, task);
+        if (isBlender(task) && job.status === 'succeeded') this.verifyAcceptedBlender(job);
         // Activated versions govern new placements. Accepted historical actors
         // remain pinned to the exact versions already used in their maps.
         if (job.status !== 'succeeded' && assetPins(task).length) this.unreal.assetRegistry.verifyPlacementVersions(task.external.operation.changes);
@@ -296,7 +334,7 @@ export class ExternalCoordinator {
       }
       payload.assetDependencies = assetPins(task);
     }
-    const checked = validateArtifacts(task, [{ id: task.expectedArtifacts[0].id, kind: 'unreal_receipt', payload }]);
+    const checked = validateArtifacts(task, [{ id: task.expectedArtifacts[0].id, kind: isBlender(task) ? 'blender_review' : 'unreal_receipt', payload }]);
     if (!checked.passed) reject('VALIDATION_FAILED', 'Approved artifact criteria rejected the prospective editor result');
     return checked;
   }
@@ -339,7 +377,20 @@ export class ExternalCoordinator {
     const timer = setTimeout(() => controller.abort(), Math.max(0, binding.deadline - Date.now()));
     try {
       this.assertFence(job, task, binding);
-      if (task.external.operation.kind !== 'apply') {
+      if (isBlender(task)) {
+        const importer = new AssetImporter(this.unreal.assetRegistry);
+        await importer.propose(blenderPlanRequest(binding), { signal: controller.signal, coordination: { binding,
+          fence: () => { this.assertFence(job, task, binding); this.validateHeads(job, task, this.unreal.observe()); },
+          accept: review => {
+            this.assertFence(job, task, binding);
+            const observed = this.unreal.observe();
+            if (!equalInventory(observed, parse(this.unreal.state().inventory))) reject('RECOVERY_REQUIRED', 'Live inventory changed before Blender review acceptance');
+            this.validateHeads(job, task, observed);
+            const receipt = blenderReviewReceipt(this.unreal.assetRegistry, binding, review);
+            this.afterEditorCommit?.(receipt);
+            this.accept(job, task, binding, this.output(task, binding, receipt, observed), receipt);
+          } } });
+      } else if (task.external.operation.kind !== 'apply') {
         const options = { signal: controller.signal, binding,
           expectedRevision: task.external.expectedEditorRevision, operationId: binding.operationId,
           beforeStart: () => { this.assertFence(job, task, binding); this.validateHeads(job, task, this.unreal.observe()); },
@@ -398,6 +449,7 @@ export class ExternalCoordinator {
       if (!link || link.status !== 'pending' || current.active_attempt !== attemptId) reject('INVALID_STATE', 'External attempt is not pending');
       const binding = parse(link.binding), task = this.store.task(current);
       if (!this.matches(task)) reject('UNAUTHORIZED', 'External attempt belongs to another project');
+      if (isBlender(task)) assertBlenderIdle();
       if (recovery) { this.memory.authorizeJobs(binding.memoryProjectId); this.unreal.authorize(task.external.unrealProjectId, 'read'); }
       const row = this.unreal.db.prepare('SELECT * FROM operations WHERE id=?').get(binding.operationId);
       const observed = this.unreal.observe(), state = this.unreal.state();
@@ -419,6 +471,28 @@ export class ExternalCoordinator {
         };
         const job = this.store.requireJob(jobId);
         if (job.active_attempt !== attemptId) reject('ATTEMPT_FENCED', 'External attempt ownership changed');
+        if (isBlender(task) && row?.status === 'reviewed') {
+          if (!recovery) {
+            if (job.status !== 'reconciling') transition(this.db, job, 'reconciling', 'COMMITTED_RECEIPT_PENDING');
+            return { jobId, status: 'reconciling' };
+          }
+          let receipt, checked;
+          try {
+            this.assertFence(job, task, binding, { recovery: true });
+            if (this.unreal.pending() || !equalInventory(observed, parse(state.inventory))) reject('RECOVERY_CONFLICT', 'Live inventory changed after reviewed Blender proposal');
+            receipt = blenderReviewReceipt(this.unreal.assetRegistry, binding);
+            this.validateHeads(job, task, observed);
+            checked = this.output(task, binding, receipt, observed);
+          } catch {
+            if (job.status !== 'reconciling') transition(this.db, job, 'reconciling', 'COMMITTED_NOT_ACCEPTABLE');
+            transition(this.db, this.store.requireJob(jobId), 'invalidated', 'COMMITTED_NOT_ACCEPTABLE');
+            this.db.prepare("UPDATE production_external_attempts SET status='invalidated' WHERE attempt_id=?").run(attemptId);
+            finishAttempt(this.db, this.store.requireJob(jobId), 'invalidated', 'COMMITTED_NOT_ACCEPTABLE');
+            return result({ jobId, status: 'invalidated' });
+          }
+          this.accept(job, task, binding, checked, receipt);
+          return result({ jobId, status: 'succeeded', recovered: true });
+        }
         if (row?.status === 'committed') {
           if (!recovery) {
             if (job.status !== 'reconciling') transition(this.db, job, 'reconciling', 'COMMITTED_RECEIPT_PENDING');

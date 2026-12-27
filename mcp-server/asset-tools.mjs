@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { registeredAssetId, assetVersion, assetVersionProposal, importProposal, objSourcePath, meshPackage } from '../core/schemas/asset-registry.mjs';
 import { AssetImporter } from '../core/state/asset-import.mjs';
 import { toolResult } from './tool-result.mjs';
+import { blenderGeneration, blenderSpec } from '../core/schemas/blender-asset.mjs';
 
 export function registerAssetTools(server, registry) {
   server.registerTool('unreal_assets', { description: 'List Bible asset identities and verified local registration status.',
@@ -31,10 +32,21 @@ export function registerAssetTools(server, registry) {
       inputSchema: z.strictObject({ projectId: registeredAssetId, sourcePath: objSourcePath, materialPackage: meshPackage }), annotations: { readOnlyHint: true } },
     ({ projectId, sourcePath, materialPackage }) => toolResult(() => importer.inspectSource(projectId, sourcePath, materialPackage)));
     server.registerTool('unreal_asset_import_propose', { description: 'Stage and independently reopen one constrained local OBJ candidate for digest-bound owner review. Live packages are unchanged during proposal.',
-      inputSchema: importProposal.extend({ projectId: registeredAssetId }), annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true } },
+      inputSchema: importProposal.omit({ blender: true }).extend({ projectId: registeredAssetId }), annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true } },
     ({ projectId, ...request }, extra) => toolResult(() => {
       registry.authorize(projectId, 'read');
       return importer.propose(request, { signal: extra?.signal });
     }));
+    if (registry.unreal.project.schemaVersion === 6) {
+      server.registerTool('blender_asset_spec_inspect', { description: 'Prepare the exact original integer-centimeter tetrahedron contract and approved material pin without invoking Blender.',
+        inputSchema: z.strictObject({ projectId: registeredAssetId, proposalId: registeredAssetId, spec: blenderSpec, materialPackage: meshPackage }), annotations: { readOnlyHint: true } },
+      ({ projectId, proposalId, spec, materialPackage }) => toolResult(() => importer.inspectBlenderSpec(projectId, proposalId, spec, materialPackage)));
+      server.registerTool('blender_asset_import_propose', { description: 'Run the granted fixed Blender worker, verify editable source and exported geometry, then stage and independently reopen an Unreal candidate for exact local owner review.',
+        inputSchema: importProposal.extend({ projectId: registeredAssetId, blender: blenderGeneration }), annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true } },
+      ({ projectId, ...request }, extra) => toolResult(() => {
+        registry.authorize(projectId, 'read');
+        return importer.propose(request, { signal: extra?.signal });
+      }));
+    }
   }
 }

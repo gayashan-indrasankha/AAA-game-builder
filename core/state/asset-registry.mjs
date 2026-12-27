@@ -7,6 +7,8 @@ import { changedResources, equalInventory, inventory, fileDigest } from './unrea
 import { registerAssetRequest, registeredAssetId, meshReport, bindingForAsset, assetVersion, assetVersionProposal,
   assetVersionDecision, assetVersionActivation, compareAssetVersions } from '../schemas/asset-registry.mjs';
 import { verifyObjSnapshot } from './obj-source.mjs';
+import { verifyBlenderEvidence } from '../../bridges/blender/geometry.mjs';
+import { schemaVersion } from './production-journal.mjs';
 
 const reject = (code, message) => { throw new BridgeError(code, message); };
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -53,6 +55,8 @@ export class AssetRegistry {
     this.unreal = unreal;
     this.memory = memory;
     this.db = unreal.db;
+    const memorySchema = memory.db.prepare("SELECT 1 FROM sqlite_master WHERE name='production_meta'").get() ? schemaVersion(memory.db) : null;
+    if ((unreal.project.schemaVersion === 6) !== (memorySchema === 6)) reject('ASSET_UPGRADE_REQUIRED', 'Complete explicit Blender coordination migration of both journals');
     if (this.versionsAvailable() && unreal.project.schemaVersion < 4) reject('ASSET_UPGRADE_REQUIRED', 'Versioned registry requires its upgraded grant');
   }
   available() { return Boolean(this.db.prepare("SELECT 1 FROM sqlite_master WHERE name='registered_assets'").get()); }
@@ -91,6 +95,7 @@ export class AssetRegistry {
     }
     const imported = record.source?.kind === 'local_obj';
     if (imported && this.unreal.project.schemaVersion < 5) reject('ASSET_UPGRADE_REQUIRED', 'Imported registry requires its upgraded grant');
+    if (record.blender && this.unreal.project.schemaVersion !== 6) reject('ASSET_UPGRADE_REQUIRED', 'Generated registry requires its upgraded grant');
     if (version > 1 || imported) {
       const { ownerApprovedAt, proposalDigest, publicationOperationId, publishedEditorRevision, ...candidate } = record;
       const proposalId = version === 1 ? candidate.lineage?.proposalId : row.proposal_id;
@@ -103,6 +108,7 @@ export class AssetRegistry {
         reject('ASSET_INTEGRITY', 'Version approval or parent lineage changed');
       }
       if (imported) {
+        if (serialize(parse(review.request).blender) !== serialize(record.blender?.generation)) reject('ASSET_INTEGRITY', 'Generated asset contract differs from reviewed specification');
         const operation = this.db.prepare('SELECT * FROM operations WHERE id=?').get(publicationOperationId);
         const receipt = operation?.result && parse(operation.result);
         const target = 'Content/' + record.package.slice(6) + '.uasset';
@@ -136,7 +142,12 @@ export class AssetRegistry {
     }
     const { asset } = this.canon(record.assetId);
     if (serialize(asset) !== serialize(record.canon)) reject('STALE_ASSET', 'Approved asset provenance or identity changed');
-    if (record.source?.kind === 'local_obj') verifyObjSnapshot(this.unreal.project.workspace, record.operationId, record.source);
+    if (record.source?.kind === 'local_obj') {
+      const source = verifyObjSnapshot(this.unreal.project.workspace, record.operationId, record.source);
+      if (record.blender && !source.equals(verifyBlenderEvidence(this.unreal.project.workspace, record.operationId, record.blender.generation, record.blender))) {
+        reject('BLENDER_INTEGRITY', 'Generated asset source snapshot differs from Blender evidence');
+      }
+    }
     for (const entry of record.dependencies) {
       if (entry.class === 'EngineScriptModule') continue;
       const current = dependencyFile(this.unreal.project, entry.package);

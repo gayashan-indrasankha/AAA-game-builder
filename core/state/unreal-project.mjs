@@ -10,12 +10,15 @@ import { applyRequest, rollbackRequest, unrealId, levelFile, levelPath } from '.
 import { bindingForAsset } from '../schemas/asset-registry.mjs';
 import { inventory, equalInventory, changedResources, copySnapshot, publishResource, fileDigest } from './unreal-inventory.mjs';
 import { productionSchema, enableExternalSchema, schemaVersion } from './production-journal.mjs';
+import { blenderInstallation } from '../schemas/blender-asset.mjs';
+import { assertBlenderIdle, blenderInstallationFor } from '../../bridges/blender/geometry.mjs';
 
 const reject = (code, message) => { throw new BridgeError(code, message); };
 const permissionsSchema = z.strictObject({ read: z.boolean(), write: z.boolean(), execute: z.boolean(), rollback: z.boolean() });
-const grantSchema = z.strictObject({ schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]), projectId: unrealId, workspace: z.string(),
+const grantSchema = z.strictObject({ schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6)]), projectId: unrealId, workspace: z.string(),
   descriptor: z.string().regex(/^[A-Za-z0-9_ -]+\.uproject$/), descriptorHash: z.string().regex(/^[0-9a-f]{64}$/),
-  unrealRoot: z.string(), generation: z.number().int().nonnegative(), permissions: permissionsSchema });
+  unrealRoot: z.string(), generation: z.number().int().nonnegative(), permissions: permissionsSchema, blender: blenderInstallation.optional() })
+  .refine(grant => (grant.schemaVersion === 6) === Boolean(grant.blender), 'Blender grant requires schema 6');
 const marshal = value => JSON.stringify(value);
 const parse = value => JSON.parse(value);
 const permissions = ['read', 'write', 'execute', 'rollback'];
@@ -116,7 +119,7 @@ export function updateUnrealPermissions(grantFile, next) {
     const permissions = permissionsSchema.parse(next);
     const grant = grantSchema.parse({ schemaVersion: project.schemaVersion, projectId: project.id, workspace: project.workspace,
       descriptor: project.descriptor, descriptorHash: project.descriptorHash, unrealRoot: project.unrealRoot,
-      generation: project.generation + 1, permissions });
+      generation: project.generation + 1, permissions, ...(project.blender ? { blender: project.blender } : {}) });
     const temp = confined(project.workspace, join(project.privateDirectory, 'grant-' + randomUUID() + '.tmp'));
     writeFileSync(temp, marshal(grant), { flag: 'wx' });
     renameSync(temp, project.grantFile);
@@ -142,17 +145,24 @@ export function enableUnrealAssetImports(grantFile, memory) {
   return enableAssetProtocol(grantFile, memory, 5);
 }
 
-function enableAssetProtocol(grantFile, memory, version) {
+export function enableBlenderAssets(grantFile, memory, executable) {
+  const blender = blenderInstallationFor(executable);
+  assertBlenderIdle();
+  return enableAssetProtocol(grantFile, memory, 6, blender);
+}
+
+function enableAssetProtocol(grantFile, memory, version, blender) {
   if (!memory || memory.readOnly) reject('UNAUTHORIZED', 'Version coordination requires both local writable owner grants');
   return upgradeUnrealProtocol(grantFile, version, project => {
     if (memory.grant.workspace !== project.workspace) reject('UNAUTHORIZED', 'Memory and Unreal roots must match');
+    if (blender && project.blender && marshal(project.blender) !== marshal(blender)) reject('BLENDER_CONFIGURATION', 'Existing Blender grant differs; reviewed migration is required');
     // Fence an old memory-only runtime first. If updating the editor grant is
     // interrupted, repeating the explicit upgrade is safe and monotonic.
     const needsMemoryFence = memory.transaction(() => {
       memory.authorize(memory.grant.projectId);
       memory.db.exec(productionSchema);
       const prior = schemaVersion(memory.db);
-      if (![1, 2, 3, 4, 5].includes(prior)) reject('UNSUPPORTED_SCHEMA', 'Production journal version is not supported');
+      if (![1, 2, 3, 4, 5, 6].includes(prior)) reject('UNSUPPORTED_SCHEMA', 'Production journal version is not supported');
       if (memory.db.prepare("SELECT 1 FROM sqlite_master WHERE name='production_external_attempts'").get()
         && memory.db.prepare("SELECT 1 FROM production_external_attempts WHERE status='pending'").get()) {
         reject('RECOVERY_REQUIRED', 'Reconcile pending production attempts before upgrading the grant');
@@ -163,10 +173,10 @@ function enableAssetProtocol(grantFile, memory, version) {
     // Existing open memory-only sessions must also reauthorize after upgrade.
     // Preserve both permission flags while advancing the grant revision.
     if (needsMemoryFence) memory.setJobAuthorization(memory.grant.allowJobs);
-  });
+  }, blender);
 }
 
-function upgradeUnrealProtocol(grantFile, version, prepare) {
+function upgradeUnrealProtocol(grantFile, version, prepare, blender) {
   const bridge = new UnrealProject(grantFile);
   try {
     return bridge.lockedSync(() => bridge.grantFence(() => {
@@ -177,7 +187,7 @@ function upgradeUnrealProtocol(grantFile, version, prepare) {
       if (project.schemaVersion >= version) return { projectId: project.id, schemaVersion: project.schemaVersion, generation: project.generation };
       const grant = grantSchema.parse({ schemaVersion: version, projectId: project.id, workspace: project.workspace,
         descriptor: project.descriptor, descriptorHash: project.descriptorHash, unrealRoot: project.unrealRoot,
-        generation: project.generation + 1, permissions: project.permissions });
+        generation: project.generation + 1, permissions: project.permissions, ...(blender ? { blender } : {}) });
       const temp = confined(project.workspace, join(project.privateDirectory, 'grant-' + randomUUID() + '.tmp'));
       writeFileSync(temp, marshal(grant), { flag: 'wx' });
       renameSync(temp, project.grantFile);
@@ -282,7 +292,7 @@ export class UnrealProject {
     const live = loadGrant(this.project.grantFile);
     if (projectId !== this.project.id || live.id !== this.project.id || live.schemaVersion !== this.project.schemaVersion
         || live.generation !== this.project.generation
-        || marshal(live.permissions) !== marshal(this.project.permissions)
+        || marshal(live.permissions) !== marshal(this.project.permissions) || marshal(live.blender) !== marshal(this.project.blender)
         || required.some(key => !live.permissions[key] || (this.readOnly && ['write', 'rollback'].includes(key)))) {
       reject('UNAUTHORIZED', 'Local Unreal grant does not authorize this action');
     }
@@ -533,11 +543,12 @@ export class UnrealProject {
     return result;
   }
   fail(id, before) {
-    const row = this.db.prepare('SELECT status FROM operations WHERE id=?').get(id);
+    const row = this.db.prepare('SELECT status,request FROM operations WHERE id=?').get(id);
     if (row?.status === 'committed' || row?.status === 'reviewed') return;
     // Only an unchanged live inventory with no surviving editor may become terminal.
     try {
       assertEditorIdle();
+      if (parse(row.request).proposal?.blender) assertBlenderIdle();
       if (row.status === 'staging' && equalInventory(before, this.observe())) {
         this.db.prepare("UPDATE operations SET status='failed',pid=NULL,error='Staged invocation failed; live resources unchanged' WHERE id=?").run(id);
         return;
@@ -584,6 +595,7 @@ export class UnrealProject {
       assertEditorIdle();
       const row = this.pending();
       if (!row) reject('NO_PENDING_OPERATION', 'No operation needs reconciliation');
+      if (parse(row.request).proposal?.blender) assertBlenderIdle();
       const state = this.state(), before = parse(row.before_inventory), observed = this.observe();
       if (state.revision !== row.expected || !equalInventory(before, parse(state.inventory))) reject('RECOVERY_CONFLICT', 'Journal baseline changed');
       if (!equalInventory(before, observed)) {

@@ -49,4 +49,17 @@ approve publication and explicitly activate later versions. Keep private source
 snapshots and historical packages intact. Review pending operations and ask the
 owner to reconcile interrupted publication before a fresh request. Never retry
 an uncertain import with a different operation ID or bypass source validation.
-Blender integration remains upcoming.
+
+With an explicitly enabled schema-6 Blender grant, inspect original parametric
+right tetrahedron specs using `blender_asset_spec_inspect`. Keep the returned
+source and material evidence and submit `blender_asset_import_propose` for the
+approved original asset identity and exact version. The fixed offline worker
+creates and reopens a real editable Blender mesh, exports the verified OBJ and
+stages/reopens the Unreal candidate. Local owner publication and activation use
+the existing import workflow. The private `.blend` and geometry snapshot are
+immutable evidence. Use `production_capabilities` for `blender.prepare_import`
+with external schema 3, exact original spec, source and material digests, local
+dependency ordering and `blender_review` artifact. A succeeded job has produced
+a review; owner publication is a separate action. Reconcile interrupted jobs
+and editor operations before retry. Restrict generation to the supported fixed
+profile and preserve the historical version references.

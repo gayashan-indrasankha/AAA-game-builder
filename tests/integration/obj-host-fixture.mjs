@@ -18,12 +18,22 @@ function cli(script, command, ...args) {
   return JSON.parse(call.stdout);
 }
 const grants = ['--memory-grant', fixture.memory.grantFile, '--unreal-grant', fixture.editor.grantFile];
-if (phase === 'setup') cli('unreal-project.mjs', 'enable-asset-imports', '--grant', fixture.editor.grantFile, '--memory-grant', fixture.memory.grantFile);
+if (phase === 'setup') {
+  cli('unreal-project.mjs', 'enable-asset-imports', '--grant', fixture.editor.grantFile, '--memory-grant', fixture.memory.grantFile);
+  if (process.argv[5]) cli('unreal-project.mjs', 'enable-blender', '--grant', fixture.editor.grantFile,
+    '--memory-grant', fixture.memory.grantFile, '--blender-exe', resolve(process.argv[5]));
+}
 const memory = new GameMemory(fixture.memory.grantFile), unreal = new UnrealProject(fixture.editor.grantFile);
 const registry = new AssetRegistry(unreal, memory), importer = new AssetImporter(registry);
 const projectId = memory.grant.projectId, editorId = unreal.project.id, assetId = fixture.assetId;
 const materialPackage = '/Game/AAAAssets/FixtureMaterial';
 function request(path, version, active) {
+  if (unreal.project.schemaVersion === 6) {
+    const proposalId = id(), spec = { schemaVersion: 1, kind: 'right_tetrahedron', origin: [10, 20, 30], dimensions: version === 1 ? [100, 50, 30] : [75, 85, 95] };
+    const preview = importer.inspectBlenderSpec(editorId, proposalId, spec, materialPackage);
+    return { proposalId, assetId, version, expectedActiveVersion: active, expectedEditorRevision: preview.editorRevision,
+      expectedBibleRevision: preview.bibleRevision, source: preview.source, materialPackage, materialDigest: preview.materialDigest, blender: preview.blender };
+  }
   const inspected = importer.inspectSource(editorId, path, materialPackage);
   return { proposalId: id(), assetId, version, expectedActiveVersion: active, expectedEditorRevision: inspected.editorRevision,
     expectedBibleRevision: inspected.bibleRevision, source: inspected.source, materialPackage, materialDigest: inspected.materialDigest };
@@ -35,7 +45,8 @@ function approve(proposal) {
   const receipt = cli('asset-registry.mjs', 'approve-import', ...grants, '--proposal', proposal.proposalId, '--proposal-digest', review.proposalDigest, '--operation', operationId, '--approve');
   const record = registry.read(editorId, assetId, proposal.version);
   assert.equal(receipt.assetImport.recordDigest, record.recordDigest);
-  return { recordDigest: record.recordDigest, sourceDigest: record.source.digest, operationId, proposalDigest: review.proposalDigest, package: record.package };
+  return { recordDigest: record.recordDigest, sourceDigest: record.source.digest, operationId, proposalDigest: review.proposalDigest, package: record.package,
+    ...(proposal.blender ? { blendDigest: record.blender.blendDigest, rawDigest: record.blender.rawDigest } : {}) };
 }
 try {
   if (phase === 'setup') {
@@ -59,7 +70,11 @@ try {
       assert.equal(unreal.state().revision, 2); assert(!unreal.pending());
       assert.equal(unreal.evidence(editorId, ids.first.operationId).status, 'committed');
       assert.equal(unreal.evidence(editorId, ids.second.operationId).status, 'committed');
-      console.log('PASS both host-originated OBJ proposals, exact local owner publication/activation, and two immutable verified version receipts');
+      if (ids.codexRequest.blender) for (const [version, key] of [[1, 'first'], [2, 'second']]) {
+        const record = registry.read(editorId, assetId, version);
+        assert.equal(record.blender.blendDigest, ids[key].blendDigest); assert.equal(record.blender.rawDigest, ids[key].rawDigest);
+      }
+      console.log(`PASS both host-originated ${ids.codexRequest.blender ? 'Blender-derived' : 'OBJ'} proposals, exact local owner publication/activation, and two immutable verified version receipts`);
     }
   }
 } finally { unreal.close(); memory.close(); }

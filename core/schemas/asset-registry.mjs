@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { UUID } from './identity.mjs';
 import { provenanceSchema } from './game-bible.mjs';
+import { blenderGeneration } from './blender-asset.mjs';
 
 export const registeredAssetId = z.string().regex(UUID);
 export const meshPackage = z.string().regex(/^\/Game\/AAAAssets\/[A-Za-z][A-Za-z0-9_]{0,79}$/);
@@ -32,7 +33,7 @@ export const objSource = z.strictObject({ path: objSourcePath, size: z.number().
 export const importProposal = z.strictObject({ proposalId: registeredAssetId, assetId: registeredAssetId, version: assetVersion,
   expectedActiveVersion: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER), expectedEditorRevision: z.number().int().nonnegative(),
   expectedBibleRevision: z.number().int().nonnegative(), source: objSource,
-  materialPackage: meshPackage, materialDigest: sha256 });
+  materialPackage: meshPackage, materialDigest: sha256, blender: blenderGeneration.optional() });
 export const importApproval = z.strictObject({ proposalId: registeredAssetId, proposalDigest: sha256, operationId: registeredAssetId });
 export const importRejection = z.strictObject({ proposalId: registeredAssetId, proposalDigest: sha256 });
 export const importPackage = (id, version) => meshPackage.parse('/Game/AAAAssets/A_' + registeredAssetId.parse(id).replaceAll('-', '') + '_V' + assetVersion.parse(version));

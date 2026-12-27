@@ -101,3 +101,5 @@ All scoped local v0.1.5 import and installed-host acceptance tests passed. The s
 ## Blender adapter continuation
 
 The reusable interchange boundary is the strict source metadata and immutable snapshot contract in `obj-source.mjs`, the import proposal/approval schemas and fixed authenticated adapter. The future local Blender adapter must export original approved geometry to this supported profile, supply centimeter and axis conventions, geometry counts/bounds, provenance and material intent, and independently verify the actual Blender export against the same source validator. It may prepare proposals only within its existing grants. Blender capability and its quality workflow remain separate real integration gates.
+
+The initial bounded local Blender implementation and its real generation/import evidence are recorded in [Blender production](phase1-blender.md).

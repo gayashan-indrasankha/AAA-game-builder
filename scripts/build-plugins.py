@@ -48,14 +48,14 @@ def archive(root, destination):
 
 
 def stage_runtime(runtime, version):
-    for directory, suffix in (("core", ".mjs"), ("mcp-server", ".mjs"), ("bridges/unreal", ".mjs"),
+    for directory, suffix in (("core", ".mjs"), ("mcp-server", ".mjs"), ("bridges/unreal", ".mjs"), ("bridges/blender", ".mjs"),
                               ("hosts", ".mjs")):
         for source in (ROOT / directory).rglob("*" + suffix):
             destination = runtime / source.relative_to(ROOT)
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, destination)
-    for name in ("scripts/project-memory.mjs", "scripts/unreal-project.mjs", "scripts/asset-registry.mjs", "bridges/unreal/phase0_worker.py",
-                 "bridges/unreal/production_worker.py"):
+    for name in ("scripts/project-memory.mjs", "scripts/unreal-project.mjs", "scripts/asset-registry.mjs", "scripts/blender-discover.ps1", "bridges/unreal/phase0_worker.py",
+                 "bridges/unreal/production_worker.py", "bridges/blender/geometry_worker.py"):
         destination = runtime / name
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, destination)

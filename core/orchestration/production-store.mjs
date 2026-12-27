@@ -9,6 +9,7 @@ import { productionExecutors, authorizedExecutor, validateArtifacts } from './ex
 import { withUnrealExecutors } from './unreal-executors.mjs';
 import { ExternalCoordinator } from './external-coordinator.mjs';
 import { AssetRegistry } from '../state/asset-registry.mjs';
+import { verifyInstallation } from '../../bridges/blender/geometry.mjs';
 
 const reject = (code, message) => { throw new MemoryError(code, message); };
 const revision = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
@@ -29,7 +30,7 @@ export class ProductionStore {
     const writable = !memory.readOnly && (memory.grant.allowProposals || memory.grant.allowJobs);
     const hasSchema = () => Boolean(this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='production_meta'").get());
     const checkSchema = () => {
-      if (![1, 2, 3, 4, 5].includes(schemaVersion(this.db))) {
+      if (![1, 2, 3, 4, 5, 6].includes(schemaVersion(this.db))) {
         reject('UNSUPPORTED_SCHEMA', 'Production journal version is not supported');
       }
     };
@@ -99,6 +100,12 @@ export class ProductionStore {
         const { projectId: unrealProjectId, revision, capabilities } = this.external.unreal.describe(this.external.unreal.project.id);
         externalProject = { unrealProjectId, workspace: this.memory.grant.workspace, revision, permissions: capabilities,
           coordinationVersion: this.external.unreal.project.schemaVersion };
+        const blender = this.external.unreal.project.blender;
+        if (blender) {
+          let verified = false;
+          try { verifyInstallation(blender, blender); verified = true; } catch { /* pinned local executable is unavailable */ }
+          externalProject.blender = { version: blender.version, profile: 'blender53-original-tetra-v1', verified };
+        }
       } catch { /* local editor grant is unavailable or changed */ }
     }
     return { projectId, canRequestJobs: this.memory.describe().capabilities.includes('jobs'),
@@ -106,7 +113,8 @@ export class ProductionStore {
       executors: [...this.executors].map(([executor, value]) => ({ executor, requiredCapabilities: value.capabilities,
         authorizationScopes: value.scopes, artifactKinds: value.artifactKinds ?? null, artifactCount: value.artifactCount ?? null,
         ...(value.external ? { available: Boolean(externalProject && ['read', 'execute',
-          ...(value.scopes.includes('unreal.write') ? ['write'] : [])].every(permission => externalProject.permissions.includes(permission))) } : {}) })) };
+          ...(value.scopes.includes('unreal.write') ? ['write'] : [])].every(permission => externalProject.permissions.includes(permission))
+          && (!value.scopes.includes('blender.execute') || externalProject.blender?.verified)) } : {}) })) };
   }
 
   proposal(projectId, id) {

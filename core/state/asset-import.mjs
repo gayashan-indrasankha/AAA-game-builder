@@ -8,6 +8,9 @@ import { changedResources, equalInventory, inventory } from './unreal-inventory.
 import { readObj, verifyObjSnapshot, writeObjSnapshot } from './obj-source.mjs';
 import { importApproval, importGeometryReport, importPackage, importProposal, importRejection, meshPackage, meshReport } from '../schemas/asset-registry.mjs';
 import { schemaVersion } from './production-journal.mjs';
+import { blenderGeneration } from '../schemas/blender-asset.mjs';
+import { assertBlenderIdle, expectedBlenderSource, runBlender, verifyBlenderEvidence, verifyInstallation } from '../../bridges/blender/geometry.mjs';
+import { assertAcceptedBlenderReview } from '../orchestration/blender-review.mjs';
 
 const reject = (code, message) => { throw new BridgeError(code, message); };
 const json = JSON.stringify, parse = JSON.parse;
@@ -28,7 +31,7 @@ export class AssetImporter {
   }
 
   authorize(projectId, write = false, proposing = false) {
-    if (this.unreal.project.schemaVersion < 5 || schemaVersion(this.memory.db) !== 5) reject('ASSET_UPGRADE_REQUIRED', 'Local owner must enable both import coordination journals');
+    if (this.unreal.project.schemaVersion < 5 || schemaVersion(this.memory.db) !== this.unreal.project.schemaVersion) reject('ASSET_UPGRADE_REQUIRED', 'Local owner must enable both matching import coordination journals');
     if (write && this.memory.readOnly) reject('UNAUTHORIZED', 'Writable same-root owner memory required');
     this.memory.authorize(this.memory.grant.projectId, proposing);
     this.registry.authorize(projectId, 'read', ...(write ? ['execute', 'write'] : []));
@@ -46,17 +49,33 @@ export class AssetImporter {
     });
   }
 
-  requireNoProductionAttempt() {
+  inspectBlenderSpec(projectId, proposalId, spec, materialPackage) {
+    this.authorize(projectId);
+    if (this.unreal.project.schemaVersion !== 6 || schemaVersion(this.memory.db) !== 6) reject('ASSET_UPGRADE_REQUIRED', 'Local owner must enable the Blender grant');
+    meshPackage.parse(materialPackage);
+    const installation = this.unreal.project.blender;
+    const blender = blenderGeneration.parse({ profile: 'blender53-original-tetra-v1', version: installation.version,
+      executableDigest: installation.executableDigest, spec });
+    verifyInstallation(installation, blender);
+    return this.unreal.lockedSync(() => {
+      const state = this.unreal.ready(), material = dependencyFile(this.unreal.project, materialPackage);
+      if (parse(state.inventory)[fileFor(materialPackage)] !== material.digest) reject('ASSET_INTEGRITY', 'Material is outside the authorized baseline');
+      return { blender, source: expectedBlenderSource(proposalId, spec), materialPackage, materialDigest: material.digest,
+        editorRevision: state.revision, bibleRevision: this.memory.current().revision };
+    });
+  }
+
+  requireNoProductionAttempt(binding) {
     if (this.memory.db.prepare("SELECT 1 FROM sqlite_master WHERE name='production_external_attempts'").get()
-      && this.memory.db.prepare("SELECT 1 FROM production_external_attempts WHERE status='pending'").get()) {
+      && this.memory.db.prepare("SELECT 1 FROM production_external_attempts WHERE status='pending' AND attempt_id<>?").get(binding?.attemptId ?? '')) {
       reject('RECOVERY_REQUIRED', 'Reconcile pending production attempts before import');
     }
   }
 
   // Verify identity/revision against the journal. Inventory equality is checked
   // separately before staging and before/after publication by the editor bridge.
-  contract(request, state) {
-    this.requireNoProductionAttempt();
+  contract(request, state, binding) {
+    this.requireNoProductionAttempt(binding);
     const approved = this.registry.canon(request.assetId), initial = this.registry.row(request.assetId);
     const active = initial ? this.registry.activeVersion(request.assetId) : 0;
     const version = initial ? this.registry.nextVersion(request.assetId) : 1;
@@ -69,7 +88,13 @@ export class AssetImporter {
     }
     const material = dependencyFile(this.unreal.project, request.materialPackage);
     if (material.digest !== request.materialDigest || baseline[fileFor(request.materialPackage)] !== material.digest) reject('ASSET_INTEGRITY', 'Reviewed material dependency changed');
-    const source = readObj(this.unreal.project.workspace, request.source.path);
+    let source;
+    if (request.blender) {
+      if (this.unreal.project.schemaVersion !== 6 || schemaVersion(this.memory.db) !== 6) reject('ASSET_UPGRADE_REQUIRED', 'Local owner must enable both Blender coordination journals');
+      if (approved.asset.provenance.status !== 'original') reject('ASSET_NOT_APPROVED', 'Blender generation requires approved original asset provenance');
+      verifyInstallation(this.unreal.project.blender, request.blender);
+      source = { source: expectedBlenderSource(request.proposalId, request.blender.spec) };
+    } else source = readObj(this.unreal.project.workspace, request.source.path);
     if (!same(source.source, request.source)) reject('SOURCE_CHANGED', 'Source bytes or geometry differ from the proposal');
     const parent = active ? this.registry.row(request.assetId, active) : null;
     if (active && !parent) reject('STALE_ASSET', 'Approved parent version is unavailable');
@@ -102,30 +127,65 @@ export class AssetImporter {
     }
   }
 
-  async propose(raw, { owner = false, signal } = {}) {
+  verifySource(request, evidence) {
+    const snapshot = verifyObjSnapshot(this.unreal.project.workspace, request.proposalId, request.source);
+    if (request.blender) {
+      const generated = verifyBlenderEvidence(this.unreal.project.workspace, request.proposalId, request.blender, evidence);
+      if (!snapshot.equals(generated)) reject('BLENDER_INTEGRITY', 'Blender export differs from import snapshot');
+    } else if (!same(readObj(this.unreal.project.workspace, request.source.path).source, request.source)) reject('SOURCE_CHANGED', 'Source changed during staged import');
+    return snapshot;
+  }
+
+  async propose(raw, { owner = false, signal, coordination } = {}) {
     const request = importProposal.parse(raw), projectId = this.unreal.project.id;
-    this.authorize(projectId, true, !owner);
-    const operation = { kind: 'obj_import_review', projectId, operationId: request.proposalId, expectedRevision: request.expectedEditorRevision, proposal: request };
+    const proposing = !owner && !coordination;
+    const binding = coordination?.binding;
+    if (coordination && !request.blender) reject('INVALID_PROPOSAL', 'Plan-bound review requires the Blender contract');
+    this.authorize(projectId, true, proposing);
+    const operation = { kind: 'obj_import_review', projectId, operationId: request.proposalId, expectedRevision: request.expectedEditorRevision, proposal: request,
+      ...(binding ? { productionBinding: binding } : {}) };
     return this.unreal.locked(async () => {
+      coordination?.fence();
       const prior = this.db.prepare('SELECT * FROM operations WHERE id=?').get(request.proposalId);
       if (prior) {
         if (prior.request !== json(operation)) reject('ID_CONFLICT', 'Operation ID already used');
-        if (prior.status === 'reviewed') return { ...this.registry.versionProposal(projectId, request.proposalId), replayed: true };
+        if (prior.status === 'reviewed') {
+          const review = this.registry.versionProposal(projectId, request.proposalId);
+          if (request.blender) this.verifySource(request, review.candidate.blender);
+          return { ...review, replayed: true };
+        }
         reject(prior.status === 'failed' ? 'TERMINAL_OPERATION' : 'RECOVERY_REQUIRED', 'Import review requires a new ID after reconciliation');
       }
       if (this.registry.versionsAvailable() && this.db.prepare('SELECT 1 FROM asset_version_proposals WHERE id=?').get(request.proposalId)) reject('ID_CONFLICT', 'Proposal ID already used');
-      const state = this.unreal.ready(), baseline = parse(state.inventory), contract = this.contract(request, state);
+      const state = this.unreal.ready(), baseline = parse(state.inventory), contract = this.contract(request, state, binding);
       signal?.throwIfAborted();
+      if (request.blender) assertBlenderIdle();
       const directory = this.unreal.begin(operation, state);
       const controller = new AbortController(), abort = () => controller.abort();
       signal?.addEventListener('abort', abort, { once: true });
       this.unreal.active.set(request.proposalId, controller);
       const poll = setInterval(() => {
-        try { this.authorize(projectId, true, !owner); } catch { controller.abort(); }
+        try { this.authorize(projectId, true, proposing); } catch { controller.abort(); }
       }, 250);
       try {
         if (signal?.aborted) abort();
-        writeObjSnapshot(join(directory, 'source.obj'), contract.source.bytes);
+        let blenderEvidence;
+        let bytes = contract.source.bytes;
+        if (request.blender) {
+          const generated = await runBlender(this.unreal.project.blender, request.blender, request.proposalId, confined(directory, join(directory, 'blender')), {
+            signal: controller.signal, timeoutMs: this.unreal.timeoutMs, onProcess: pid => {
+              this.db.prepare('UPDATE operations SET pid=? WHERE id=?').run(pid, request.proposalId);
+              this.db.prepare('UPDATE operation_leases SET pid=?,expires_at=? WHERE operation_id=? AND owner_id=?')
+                .run(pid, Date.now() + this.unreal.timeoutMs + 60_000, request.proposalId, this.unreal.ownerId);
+            } });
+          bytes = generated.bytes;
+          blenderEvidence = generated.evidence;
+          this.authorize(projectId, true, proposing);
+          this.verifyLease(request.proposalId, controller.signal);
+          coordination?.fence();
+        }
+        writeObjSnapshot(join(directory, 'source.obj'), bytes);
+        this.verifySource(request, blenderEvidence);
         const stage = await this.unreal.stage(state, directory);
         const sourceDirectory = confined(stage, join(stage, 'SourceAssets'));
         mkdirSync(sourceDirectory);
@@ -135,9 +195,9 @@ export class AssetImporter {
           changes: [], level_ids: [], asset_package: contract.packageName, material_package: request.materialPackage, source_digest: request.source.digest }, controller.signal, true);
         if (first.importReports?.length !== 1) reject('ASSET_VALIDATION', 'Expected one imported package report');
         const expected = this.verifyCandidateReport(request, contract.packageName, first.importReports[0]);
-        this.authorize(projectId, true, !owner);
+        this.authorize(projectId, true, proposing);
         this.verifyLease(request.proposalId, controller.signal);
-        if (!same(readObj(this.unreal.project.workspace, request.source.path).source, request.source)) reject('SOURCE_CHANGED', 'Source changed during staged import');
+        this.verifySource(request, blenderEvidence);
         const after = inventory(stage, this.unreal.project.descriptor);
         if (!same(changedResources(baseline, after), [contract.target]) || !after[contract.target]) reject('ASSET_VALIDATION', 'Import changed resources outside the unique package');
         const reopened = await this.unreal.invoke(stage, directory, 'reopen', { operation_id: request.proposalId, action: 'inspect_import',
@@ -155,16 +215,18 @@ export class AssetImporter {
           bibleRevision: contract.approved.revision,
           editorRevision: state.revision, lineage: { parentVersion: request.expectedActiveVersion, parentRecordDigest: contract.parent?.digest ?? null, proposalId: request.proposalId },
           proposedAt: new Date().toISOString(), operationId: request.proposalId, source: { kind: 'local_obj', ...request.source },
-          settings: { ...settings, engineVersion: reopened.engine_version }, mesh, dependencies, importGeometry: { triangles, vertices: mesh.vertices, bounds: mesh.bounds } };
+          settings: { ...settings, engineVersion: reopened.engine_version }, mesh, dependencies, importGeometry: { triangles, vertices: mesh.vertices, bounds: mesh.bounds },
+          ...(blenderEvidence ? { blender: blenderEvidence } : {}), ...(binding ? { productionBinding: binding } : {}) };
         return this.unreal.grantFence(() => this.memory.transaction(() => {
-          this.authorize(projectId, true, !owner);
+          this.authorize(projectId, true, proposing);
+          coordination?.fence();
           this.verifyLease(request.proposalId, controller.signal);
-          this.contract(request, this.unreal.state());
-          verifyObjSnapshot(this.unreal.project.workspace, request.proposalId, request.source);
+          this.contract(request, this.unreal.state(), binding);
+          this.verifySource(request, blenderEvidence);
           if (readObj(stage, stagedSourcePath).source.digest !== request.source.digest || !equalInventory(baseline, this.unreal.observe())
             || !equalInventory(after, inventory(stage, this.unreal.project.descriptor))) reject('SOURCE_CHANGED', 'Source or stage changed before review');
           this.verifyLease(request.proposalId, controller.signal);
-          return this.registry.versionTransaction(() => {
+          const result = this.registry.versionTransaction(() => {
             this.registry.persistVersionProposal(request, candidate);
             const review = this.registry.versionProposal(projectId, request.proposalId);
             this.db.prepare("UPDATE operations SET status='reviewed',after_inventory=?,after_levels=?,evidence=?,result=?,pid=NULL WHERE id=?")
@@ -172,6 +234,8 @@ export class AssetImporter {
                 json({ projectId, operationId: request.proposalId, revision: state.revision, status: 'reviewed', proposalDigest: review.proposalDigest }), request.proposalId);
             return { ...review, replayed: false };
           });
+          coordination?.accept(result);
+          return result;
         }));
       } catch (error) {
         this.unreal.fail(request.proposalId, baseline);
@@ -204,9 +268,11 @@ export class AssetImporter {
         const row = this.registry.row(review.candidate.assetId, review.candidate.version);
         if (review.status !== 'approved' || review.proposalDigest !== decision.proposalDigest || !row || parse(row.record).publicationOperationId !== decision.operationId
           || row.digest !== receipt.assetImport?.recordDigest) reject('ASSET_INTEGRITY', 'Committed import registry linkage is unavailable');
+        if (review.request.blender) this.verifySource(review.request, review.candidate.blender);
         return receipt;
       }
       const review = this.reviewForDecision(decision), request = importProposal.parse(review.request), candidate = review.candidate;
+      if (candidate.productionBinding) assertAcceptedBlenderReview(this.registry, candidate.productionBinding, review, true);
       operation.expectedRevision = request.expectedEditorRevision;
       const state = this.unreal.ready(), baseline = parse(state.inventory), contract = this.contract(request, state);
       const staged = this.db.prepare('SELECT * FROM operations WHERE id=?').get(review.proposalId);
@@ -216,7 +282,7 @@ export class AssetImporter {
       }
       const after = parse(staged.after_inventory), stage = confined(this.unreal.project.workspace, join(this.unreal.directory(review.proposalId), 'stage'));
       const checkStage = () => {
-        verifyObjSnapshot(this.unreal.project.workspace, review.proposalId, request.source);
+        this.verifySource(request, candidate.blender);
         if (readObj(stage, 'SourceAssets/' + basename(contract.packageName) + '.obj').source.digest !== request.source.digest
           || !equalInventory(after, inventory(stage, this.unreal.project.descriptor)) || !same(changedResources(baseline, after), [contract.target]) || !after[contract.target]) {
           reject('ASSET_INTEGRITY', 'Reviewed staged import or source snapshot differs');
@@ -238,6 +304,7 @@ export class AssetImporter {
       try {
         const fence = () => {
           this.authorize(projectId, true);
+          if (candidate.productionBinding) assertAcceptedBlenderReview(this.registry, candidate.productionBinding, review, true);
           checkStage();
           this.contract(request, this.unreal.state());
           this.reviewForDecision(decision);
@@ -247,7 +314,7 @@ export class AssetImporter {
           () => {
             this.authorize(projectId, true);
             this.contract(request, this.unreal.state());
-            verifyObjSnapshot(this.unreal.project.workspace, review.proposalId, request.source);
+            this.verifySource(request, candidate.blender);
             this.verifyLease(decision.operationId);
             this.registry.commitImportedVersion(review, record, recordDigest);
           });
