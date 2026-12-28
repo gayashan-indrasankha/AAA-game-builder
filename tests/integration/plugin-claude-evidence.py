@@ -33,6 +33,8 @@ def verify(log, fixture, external=False, obj_import=None, quality=None, require_
         assert layout["layoutDigest"] == ids["layoutReference"]["layoutDigest"]
         history = next(data for data, error in results["world_layout_history"] if not error)
         assert [item["layoutDigest"] for item in history] == ids["historyDigests"]
+        proposals = next(data for data, error in results["world_layout_proposals"] if not error)
+        assert any(item["id"] == ids["proposalRequest"]["proposalId"] and item["status"] == "pending" and item["digest"] for item in proposals)
         runs = results["quality_run_read"]
         for request in ([ids["codexRequest"]] if world == "run" else [ids["codexRequest"], ids["claudeRequest"]]):
             result = next(data for data, error in runs if not error and data["runId"] == request["runId"])

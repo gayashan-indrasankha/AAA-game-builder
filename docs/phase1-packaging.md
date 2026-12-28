@@ -88,3 +88,7 @@ Remove only the disposable project's local-scope plugin and marketplace registra
 ## Remaining work at the v0.1.1 packaging checkpoint (historical)
 
 Generalize the authenticated allowlisted Unreal bridge to approved real project roots. Implement real level, fixture actor and transform operations, per-project mutation scopes, multi-asset checkpoints, reconciliation and cancellation. Register genuine external production executors through adapter-specific contracts and verify their validation and recovery. Asset registry and Blender integration follow. The local packages neither provide generalized Unreal editing nor verify cross-platform compatibility, distribution-store acceptance, actual packaged game runtime, provider billing, or AAA-quality output.
+
+## Current verified development distribution
+
+Local v0.1.8 is certified for the tested native Codex and Claude Code hosts. The same shared runtime extends the verified v0.1.7 core with explicit owner schema-8 world layout coordination, managed-level realization and genuine spatial quality measurement. See [Phase 2 package lifecycle evidence](phase2-world-layout.md) for the actual install/reinstall tests, migration, final archive hashes and use instructions. Retain v0.1.7 for older projects and recovery.

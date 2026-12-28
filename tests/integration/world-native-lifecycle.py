@@ -1,3 +1,4 @@
+"""Exercise actual native Codex and Claude local world-layout plugin lifecycles."""
 import hashlib
 import json
 import os
@@ -9,7 +10,6 @@ import sys
 import uuid
 import zipfile
 
-"""Exercise actual native Codex and Claude local world-layout plugin lifecycles."""
 root = pathlib.Path(__file__).resolve().parents[2]
 validation = pathlib.Path(sys.argv[1])
 workspace = pathlib.Path(sys.argv[2])
@@ -187,6 +187,7 @@ def claude_turn(project, mode):
         calls = [
             ("world_layout_read", {"projectId": ids["projectId"], "layoutId": ids["layoutReference"]["layoutId"], "version": ids["layoutReference"]["version"]}),
             ("world_layout_history", {"projectId": ids["projectId"]}),
+            ("world_layout_proposals", {"projectId": ids["projectId"]}),
             ("quality_run_read", {"projectId": ids["projectId"], "runId": ids["codexRequest"]["runId"]})]
         if mode == "run":
             calls.extend([
@@ -261,4 +262,3 @@ def reinstall():
     print("PASS native Codex reinstall preserves exact journals, packages, immutable source and both validation runs", flush=True)
 
 {"setup": setup, "codex": test_codex, "claude": test_claude, "reinstall": reinstall}[sys.argv[3]]()
-

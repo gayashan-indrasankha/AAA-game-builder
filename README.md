@@ -1,6 +1,6 @@
 # AAA Game Builder
 
-**Status: Phase 0 and Phase 1 passed for the verified Windows workstation, Unreal 5.9.0 fixture, and native Codex / Claude Code local v0.1.7 packages. Phase 2 canonical world layout and managed-level realization source acceptance passed. v0.1.8 native package verification is in progress.**
+**Status: Phase 0 and Phase 1 passed for the verified Windows workstation and Unreal 5.9.0 scope. Phase 2 canonical world layout and managed-level realization passed source and native Codex / Claude Code acceptance. Local v0.1.8 is the verified development distribution. Phase 2 remains open for runtime level linking and playable routes.**
 
 AAA Game Builder is a reusable AI game-production extension for **Codex and Claude Code**. The goal is to turn an original game idea, story, or incremental natural-language direction into a coherent, editable, playable game through a persistent production pipeline. The builder—not a particular game or demo—is the product.
 
@@ -64,6 +64,6 @@ Use a fresh destination; do not clone over an existing project. The current host
 
 ## Next step
 
-Follow the [setup and handoff guide](docs/agent-handoff.md) and the current [project status](docs/status.md). Verified local v0.1.7 packages include the shared server, persistent Game Bible, dependency-aware production, authenticated managed Unreal editing, owner-registered immutable static mesh versions, constrained OBJ import, bounded original Blender generation, and structured quality inspection and approved transform correction. The [Phase 1 audit](docs/capability-matrix.md) records the passed core gate. Phase 2 source adds [canonical world layout and managed-level realization](docs/phase2-world-layout.md), including actual spatial inspection and scoped repairs. Complete the native package lifecycle gate before distributing v0.1.8. Playable connected worlds, packaged game runtime and AAA quality capabilities remain future evidence gates.
+Follow the [setup and handoff guide](docs/agent-handoff.md) and the current [project status](docs/status.md). Verified local v0.1.8 packages include the shared server, persistent Game Bible, dependency-aware production, authenticated managed Unreal editing, owner-registered immutable static mesh versions, constrained OBJ import, bounded original Blender generation and structured quality inspection with approved transform correction. The [Phase 1 audit](docs/capability-matrix.md) records the passed core gate. [Canonical world layout and managed-level realization](docs/phase2-world-layout.md) adds owner-reviewed spatial geography, real level assembly, measured connection endpoints and scoped repairs. The next Phase 2 milestone verifies actual runtime level linking, collision/navigation and a connected playable route.
 
 Project name, public distribution terms and business model remain open. No software license has yet been selected.

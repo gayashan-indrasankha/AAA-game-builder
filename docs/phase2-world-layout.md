@@ -1,6 +1,6 @@
 # Phase 2 first milestone — canonical world layout and managed-level realization
 
-Status: source implementation and genuine Unreal fixture acceptance passed. v0.1.8 native package acceptance is a separate gate. Phase 2 remains open.
+Status: source implementation, genuine Unreal fixture acceptance and native v0.1.8 package acceptance passed. Phase 2 remains open for runtime linking and playable routes.
 
 ## Objective
 
@@ -86,3 +86,32 @@ npm run test:external -- --unreal-root "<verified UE root>" --lost-ack-only
 - Existing Game Bible, dependency DAG, retry/cancellation, stale revision, legacy/read-only, strict OBJ parser and quality contract suites passed. Genuine primitive external job publication, actual controller exit, lost acknowledgement reconciliation and duplicate replay passed.
 
 Boundaries: the bounded geometry/marker profiles establish measured spatial placement, registered reference integrity and AABB containment for the supported managed content-only maps. Runtime travel, collision/navigation, terrain/streaming, general spatial transforms, arbitrary mesh generation and seamless incremental rebuilding remain subsequent engineering gates.
+
+## Verified v0.1.8 local development packages
+
+Source checkpoint `0cb182f08d440dd3dcf72b4bacfd17b7f08deb3f`. Two independent builds produced identical archives. Both extracted marketplace inventories passed SHA-256 and privacy checks and all 3,700 shared runtime files matched. The actual package lifecycle used the installed Codex CLI 0.180.0-alpha.5.1, Claude Code 2.1.358, Node.js 24.24.0, npm 11.21.3, Python 3.15.3 and UE 5.9.0. Both host marketplaces were extracted into an independent local directory outside the development checkout. All test installations used isolated or local disposable project scope and were removed after verification.
+
+| Final local archive (`dist/0.1.8-final`) | SHA-256 |
+| --- | --- |
+| `codex-aaa-game-builder-0.1.8.zip` | `2288af3cbbc731cfbb26628d1c34be44e50c54d9895c20151b7b6e8207b3b18e` |
+| `claude-code-aaa-game-builder-0.1.8.zip` | `e4121b3deec359cabcd9d202679e8219461fdefb69234337b388f5ae3b0f9969` |
+
+For reproduction, build the same source into fresh directories, prepare `world-host-fixture.json` with distinct run UUIDs on the completed disposable layout fixture, and exercise the native harness. The harness preserves diagnostic logs privately outside Git and requires first-party Claude subscription authentication.
+
+```powershell
+python scripts/build-plugins.py --output dist/0.1.8-candidate --version 0.1.8
+python scripts/build-plugins.py --output dist/repro-0.1.8-candidate --version 0.1.8
+node tests/integration/world-host-fixture.mjs "<completed disposable workspace>" . setup
+python tests/integration/world-native-lifecycle.py "<new external validation directory>" "<same workspace>" setup
+python tests/integration/world-native-lifecycle.py "<external validation directory>" "<same workspace>" codex
+python tests/integration/world-native-lifecycle.py "<external validation directory>" "<same workspace>" claude
+python tests/integration/world-native-lifecycle.py "<external validation directory>" "<same workspace>" reinstall
+```
+
+- Native Codex discovered the shared world-layout tools and packaged production skill, read both approved layout versions, recorded an exact pending layout proposal and replayed it without duplicating it. Attempted initial recompilation over existing level IDs returned `WORLD_LAYOUT_RECONCILIATION_REQUIRED`. Actual UE reopening of the independent third location under its current approved layout v2 profile passed, including actual geometry bounds. Native read-only and foreign-project writes were denied. A v0.1.7-created legacy memory-only fixture retained its approved Bible and production plan; unauthorized job writes were denied.
+- Native Claude Code read the exact approved layout history and the Codex-persisted pending proposal, then made a separate actual UE spatial validation request on the same approved independent location. Both hosts' finalized report and run digests matched the SQLite journal. Foreign-project reads and validation were rejected. Claude likewise read the v0.1.7 legacy Bible and plan and rejected the denied job operation. The pending proposal remains pending without owner approval.
+- Actual native uninstall/reinstall in both hosts preserved byte-exact memory/editor journals, source and saved packages, layout history and both distinct persistent measurement runs. Reinstalled hosts independently read the same current evidence; extracted-runtime verification matched it. Native test registrations were removed and v0.1.7 archive checksums independently reverified. The tested byte-identical v0.1.8 archives were copied to the final local directory without a public release.
+
+## Next Phase 2 milestone
+
+Verify a narrow runtime connection mechanism for UE 5.9.0 on an original disposable content-only project. Start from the approved canonical location, level and endpoint identities. Establish a typed owner-approved runtime-link contract and real runtime launch/inspection adapter using verifiable supported engine APIs. Exercise an actual playable route from the source marker to the destination marker (and reverse if declared bidirectional), measure collision/reachability, arrival location, continuity of coordinate frame and stable referenced asset identities, and retain an unrelated comparison level and its package/evidence hashes. Include authorized failure, cancellation, recovery and rollback contracts for runtime-relevant changes before expanding world capabilities. Continue broader geometry, materials, textures and incremental existing-map realization in subsequent scoped gates. Phase 2 remains open.

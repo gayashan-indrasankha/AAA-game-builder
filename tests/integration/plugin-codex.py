@@ -89,12 +89,18 @@ def exercise(workspace, home, absent=False, unreal=False, external=False, obj_im
             assert [item["layoutDigest"] for item in history] == ids["historyDigests"]
             request_input = ids["codexRequest"]
             if world == "run":
+                proposal = call("world_layout_propose", ids["proposalRequest"])
+                assert proposal["status"] == "pending" and proposal["replayed"] is False
+                assert call("world_layout_propose", ids["proposalRequest"])["replayed"]
+                call("world_layout_compile", {"projectId": ids["projectId"], "layout": {**ids["layoutReference"], "expectedEditorRevision": request_input["editorRevision"]}}, "WORLD_LAYOUT_RECONCILIATION_REQUIRED")
                 result = call("quality_validate", request_input)
                 verify_spatial_run(result, workspace, request_input, ids, fresh=True)
                 assert call("quality_validate", request_input)["replayed"]
                 call("world_layout_history", {"projectId": str(uuid.uuid4())}, "UNAUTHORIZED")
                 call("quality_validate", {**request_input, "projectId": str(uuid.uuid4()), "runId": str(uuid.uuid4())}, "UNAUTHORIZED")
             else:
+                proposals = call("world_layout_proposals", {"projectId": ids["projectId"]})
+                assert any(item["id"] == ids["proposalRequest"]["proposalId"] and item["status"] == "pending" and item["digest"] for item in proposals)
                 for item in ([request_input] if world == "read-only" else [request_input, ids["claudeRequest"]]):
                     result = call("quality_run_read", {"projectId": ids["projectId"], "runId": item["runId"]})
                     verify_spatial_run(result, workspace, item, ids, current=True)

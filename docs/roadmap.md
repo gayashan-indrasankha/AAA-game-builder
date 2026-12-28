@@ -6,7 +6,7 @@ The [master blueprint](AAA-AI-Game-Builder-Blueprint-v0.1.md) is the detailed sp
 |---|---|---|---|
 | 0 | Passed for disposable fixture on tested Windows workstation and UE 5.9.0 | Feasibility, dependencies, threat model, test fixtures and verified technology choices | Real host integration and an authenticated allowlisted Unreal control path exercised on the intended machine |
 | 1 | Passed for the supported v0.1.7 native local builder core | Installable core: host wrappers, MCP, schemas, capabilities, project initialization, local state, jobs, approvals, evidence, rollback | Both hosts operate a shared fixture; correct failure, cancellation, restart, idempotency and rollback tests |
-| 2 | Planned; implementation has yet to begin | Game bible, world/level graph, assets, Blender and Unreal import/assembly | Connected levels preserve scale, canonical IDs, asset provenance, stable dependencies and playable routes |
+| 2 | In progress; canonical spatial layout and managed-level realization passed in verified v0.1.8 | Game bible, world/level graph, assets, Blender and Unreal import/assembly | Connected levels preserve scale, canonical IDs, asset provenance, stable dependencies and playable routes |
 | 3 | Not started | Character rigging, natural locomotion and transitions, gestures, facial and dialogue performance | Compatible rig performance shows verified contacts, joint behavior, continuity and independent naturalness review |
 | 4 | Not started | Contextual audio, voices, lip sync, camera, cinematics and shared timeline | Synchronized multi-character interactive scene with believable performance and clear return to player control |
 | 5 | Not started | Gameplay, quest/NPC state, multiple chapters and prompt-driven revision | Linked original scenes remain playable, consistent, editable and tested through changes |
@@ -71,7 +71,7 @@ See [initial Phase 1 core](phase1-core.md), [production planning](phase1-product
 ### Phase 2 first implementation milestone
 
 - [x] Establish an owner-reviewed versioned canonical world layout, stable location-to-level bindings, spatial connection contracts and scoped real level realization/measurement. Actual source acceptance passed, including quality gate, correction, interruption, rollback and scoped preservation. See [world layout architecture and acceptance tests](phase2-world-layout.md).
-- [ ] Certify reproducible v0.1.8 development packages after actual native Codex and Claude installation, discovery, current layout measurement, authorization and reinstall persistence.
+- [x] Certify reproducible v0.1.8 development packages after actual native Codex and Claude installation, discovery, current layout measurement, authorization and reinstall persistence.
 - [ ] After the layout gate, verify a genuine runtime level-link mechanism, collision/navigation and playable connected route. Expand supported asset geometry and material/collision contracts with explicit provenance and real acceptance tests. Keep character and audiovisual work in their subsequent phases.
 
 ## Progress discipline
