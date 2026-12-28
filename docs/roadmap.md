@@ -5,8 +5,8 @@ The [master blueprint](AAA-AI-Game-Builder-Blueprint-v0.1.md) is the detailed sp
 | Phase | State | Deliverable | Exit gate |
 |---|---|---|---|
 | 0 | Passed for disposable fixture on tested Windows workstation and UE 5.9.0 | Feasibility, dependencies, threat model, test fixtures and verified technology choices | Real host integration and an authenticated allowlisted Unreal control path exercised on the intended machine |
-| 1 | In progress; shared local core, versioned Game Bible, local packaging and first durable Unreal production scope tested | Installable core: host wrappers, MCP, schemas, capabilities, project initialization, local state, jobs, approvals, evidence, rollback | Both hosts operate a shared fixture; correct failure, cancellation, restart, idempotency and rollback tests |
-| 2 | Not started | Game bible, world/level graph, assets, Blender and Unreal import/assembly | Connected levels preserve scale, canonical IDs, asset provenance, stable dependencies and playable routes |
+| 1 | Passed for the supported v0.1.7 native local builder core | Installable core: host wrappers, MCP, schemas, capabilities, project initialization, local state, jobs, approvals, evidence, rollback | Both hosts operate a shared fixture; correct failure, cancellation, restart, idempotency and rollback tests |
+| 2 | Planned; implementation has yet to begin | Game bible, world/level graph, assets, Blender and Unreal import/assembly | Connected levels preserve scale, canonical IDs, asset provenance, stable dependencies and playable routes |
 | 3 | Not started | Character rigging, natural locomotion and transitions, gestures, facial and dialogue performance | Compatible rig performance shows verified contacts, joint behavior, continuity and independent naturalness review |
 | 4 | Not started | Contextual audio, voices, lip sync, camera, cinematics and shared timeline | Synchronized multi-character interactive scene with believable performance and clear return to player control |
 | 5 | Not started | Gameplay, quest/NPC state, multiple chapters and prompt-driven revision | Linked original scenes remain playable, consistent, editable and tested through changes |
@@ -64,9 +64,14 @@ Do not add dummy modules merely to make this tree look complete. Create each imp
 - [x] Complete reproducible v0.1.6 development packages and actual installed-host Blender production lifecycle acceptance, including native Codex/Claude generation, owner publication, two immutable versions, legacy compatibility and reinstall recovery.
 - [x] Implement and verify scoped structured quality validation, actual geometry/scene measurements, plan-bound quality gates, bounded owner-approved transform correction, recovery, rollback and downstream invalidation at the source gate. See [quality validation and correction](phase1-quality.md).
 - [x] Build reproducible v0.1.7 candidate archives, validate extracted integrity and run actual packaged-runtime MCP quality preflight on an original migrated asset.
-- [ ] Verify native v0.1.7 cross-host quality validation, authorization and reinstall lifecycle. Complete final [Phase 1 audit](capability-matrix.md) before closing the gate.
+- [x] Verify native v0.1.7 cross-host quality validation, authorization and reinstall lifecycle. Final [Phase 1 audit](capability-matrix.md) passed and verified local development packages are certified.
 
 See [initial Phase 1 core](phase1-core.md), [production planning](phase1-production.md), [plugin packaging](phase1-packaging.md), [authorized Unreal operations](phase1-unreal.md) and [durable external production](phase1-external-production.md) for actual evidence, commands and scope.
+
+### Phase 2 first implementation milestone
+
+- [ ] Establish an owner-reviewed versioned canonical world layout, stable location-to-level bindings, spatial connection contracts and scoped real level realization/measurement using the verified v0.1.7 core. See [proposed world layout architecture and acceptance tests](phase2-world-layout.md).
+- [ ] After the layout gate, verify a genuine runtime level-link mechanism, collision/navigation and playable connected route. Expand supported asset geometry and material/collision contracts with explicit provenance and real acceptance tests. Keep character and audiovisual work in their subsequent phases.
 
 ## Progress discipline
 

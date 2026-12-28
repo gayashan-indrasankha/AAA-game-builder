@@ -33,10 +33,15 @@ try {
     writeFileSync(metadata, JSON.stringify({ projectId, profile, codexRequest: request(), claudeRequest: request() }));
   } else if (phase === 'verify') {
     const ids = JSON.parse(readFileSync(metadata));
-    for (const request of [ids.codexRequest, ids.claudeRequest]) {
+    const runs = [ids.codexRequest, ids.claudeRequest].map(request => {
       const run = store.readRun(projectId, request.runId);
       assert.equal(run.result.report.outcome, 'passed'); assert.equal(run.result.profileDigest, ids.profile.profileDigest); assert.equal(run.validity, 'current');
-    }
+      return run;
+    });
+    const [first, second] = runs;
+    assert.notEqual(first.runId, second.runId);
+    for (const field of ['inputDigest', 'scopeDigest', 'bibleRevision', 'editorRevision', 'resources', 'assetEvidence']) assert.deepEqual(first.result[field], second.result[field]);
+    assert.deepEqual(first.result.inspection.meshReports, second.result.inspection.meshReports);
     console.log('PASS both actual host quality runs and unchanged historical asset versions');
   } else throw new Error('Choose setup or verify');
 } finally { unreal.close(); memory.close(); }

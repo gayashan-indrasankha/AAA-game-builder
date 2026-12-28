@@ -2,7 +2,7 @@
 
 The product must demonstrate more than basic code or visuals. Its central value proposition is high-quality coherent, playable production combining story, natural motion, acting, audio, cinematics and gameplay. This is an evaluation plan, not a result.
 
-The current source implements the first real reusable [quality validation and bounded correction engine](phase1-quality.md), including explicit automated, unavailable and human-review outcomes. See the [capability matrix](capability-matrix.md) for verified measurements, limits and remaining Phase 1 gate.
+The verified local v0.1.7 distribution includes the first reusable [quality validation and bounded correction engine](phase1-quality.md), including actual measured automated criteria, explicit unavailable and human-review outcomes, and the native cross-host lifecycle. See the [capability matrix](capability-matrix.md) for the completed Phase 1 audit, measurement scope and remaining later-phase evidence gates.
 
 ## Quality contract per generated scene
 

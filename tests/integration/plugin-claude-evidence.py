@@ -2,9 +2,10 @@
 import argparse
 import json
 import pathlib
+from quality_native_evidence import verify_run
 
 
-def verify(log, fixture, external=False, obj_import=None, quality=None):
+def verify(log, fixture, external=False, obj_import=None, quality=None, require_job_denial=False):
     ids = json.loads(fixture.read_text(encoding="utf-8"))
     messages = [json.loads(line) for line in log.read_text(encoding="utf-8-sig").splitlines() if line.strip()]
     initialized = next(m for m in messages if m["type"] == "system" and m.get("subtype") == "init")
@@ -29,14 +30,15 @@ def verify(log, fixture, external=False, obj_import=None, quality=None):
     assert any(m["type"] == "result" and m["subtype"] == "success" and not m["is_error"] for m in messages)
     if quality:
         runs = results["quality_run_read"]
-        expected = [ids["codexRequest"]["runId"]] if quality == "run" else [ids["codexRequest"]["runId"], ids["claudeRequest"]["runId"]]
-        for run_id in expected:
-            result = next(data for data, error in runs if not error and data["runId"] == run_id)
-            assert result["result"]["report"]["outcome"] == "passed" and result["validity"] == "current"
+        expected = [ids["codexRequest"]] if quality == "run" else [ids["codexRequest"], ids["claudeRequest"]]
+        for request in expected:
+            result = next(data for data, error in runs if not error and data["runId"] == request["runId"])
+            verify_run(result, fixture.parent, request, ids["profile"]["profileDigest"], current=True)
         if quality == "run":
-            result, error = results["quality_validate"][0]
-            assert not error and result["runId"] == ids["claudeRequest"]["runId"] and result["result"]["report"]["outcome"] == "passed"
-            assert result["result"]["profileDigest"] == ids["profile"]["profileDigest"]
+            result = next(data for data, error in results["quality_validate"] if not error and data["runId"] == ids["claudeRequest"]["runId"])
+            verify_run(result, fixture.parent, ids["claudeRequest"], ids["profile"]["profileDigest"], fresh=True)
+            assert any(error and data["code"] == "UNAUTHORIZED" for data, error in runs)
+            assert any(error and data["code"] == "UNAUTHORIZED" for data, error in results["quality_validate"])
         print(f"PASS actual Claude quality {quality} and shared persistent evidence")
         return
     if obj_import:
@@ -102,6 +104,9 @@ def verify(log, fixture, external=False, obj_import=None, quality=None):
     plan, error = results["production_plan_read"][0]
     assert not error and plan["planId"] == ids["planId"] and plan["planRevision"] == plan["bibleRevision"] == 0
     assert plan["plan"]["title"] == "Packaging plan"
+    if require_job_denial:
+        assert not any(name.startswith(prefix + "quality_") for name in initialized.get("tools", []))
+        assert any(error and data["code"] == "UNAUTHORIZED" for data, error in results["production_job_queue"])
     print("PASS: actual Claude plugin initialized, reads matching approved Bible and plan, denies foreign project")
 
 
@@ -112,5 +117,6 @@ if __name__ == "__main__":
     parser.add_argument("--external", action="store_true")
     parser.add_argument("--obj-import", choices=("propose", "read"))
     parser.add_argument("--quality", choices=("run", "read"))
+    parser.add_argument("--require-job-denial", action="store_true")
     args = parser.parse_args()
-    verify(args.log, args.fixture, args.external, args.obj_import, args.quality)
+    verify(args.log, args.fixture, args.external, args.obj_import, args.quality, args.require_job_denial)

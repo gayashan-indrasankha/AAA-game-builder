@@ -1,5 +1,7 @@
 # Phase 1 — local cross-agent plugin packaging
 
+The verified local v0.1.7 development package extends the core with schema-7 owner-approved quality profiles, actual read-only asset/scene measurements, production quality gates and bounded owner-approved corrections. Both independent builds, extracted inventories, actual installed Codex 0.180.0-alpha.5.1 / Claude Code 2.1.358 quality calls, legacy compatibility and native uninstall/reinstall passed. See [quality validation and correction](phase1-quality.md) for the final archive SHA-256 checksums and [Phase 1 audit](capability-matrix.md) for the verified scope. v0.1.6 remains available for recovery.
+
 The verified local v0.1.6 development package integrates the fixed original Blender 5.3.0 geometry adapter, plan-bound review and existing validated Unreal import through explicit schema-6 authorization. Both independent builds and actual Codex 0.180.0-alpha.5.1 / Claude Code 2.1.358 native lifecycle tests passed. See [Blender production](phase1-blender.md) for archive hashes, compatibility and exact cross-host acceptance evidence.
 
 The verified local v0.1.5 development package adds immutable asset versions and owner-approved constrained static mesh OBJ import through an explicit schema-5 migration. Both independent builds and actual Codex 0.180.0-alpha.5.1 / Claude Code 2.1.358 native lifecycle tests passed. See [validated OBJ import](phase1-obj-import.md) for current archive hashes, exact workflow, and installed-host acceptance.
@@ -83,6 +85,6 @@ python tests/integration/plugin-claude-evidence.py "<private stream-json log>" "
 
 Remove only the disposable project's local-scope plugin and marketplace registration when finished. No credentials, session logs, machine paths, local grants or private databases are committed.
 
-## Remaining Phase 1 work
+## Remaining work at the v0.1.1 packaging checkpoint (historical)
 
 Generalize the authenticated allowlisted Unreal bridge to approved real project roots. Implement real level, fixture actor and transform operations, per-project mutation scopes, multi-asset checkpoints, reconciliation and cancellation. Register genuine external production executors through adapter-specific contracts and verify their validation and recovery. Asset registry and Blender integration follow. The local packages neither provide generalized Unreal editing nor verify cross-platform compatibility, distribution-store acceptance, actual packaged game runtime, provider billing, or AAA-quality output.

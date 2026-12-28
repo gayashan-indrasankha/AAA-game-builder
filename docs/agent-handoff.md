@@ -49,7 +49,7 @@ In the same Codex client, resume the exact thread or session where possible. Ses
 
 ## Current capability and gate
 
-Phase 0 authenticated editor/host feasibility passed for the tested Windows workstation and disposable Unreal 5.9.0 fixture. Phase 1 includes verified local v0.1.6 packages for immutable asset versions, approved actor upgrades, constrained original OBJ import and Blender 5.3.0 generated geometry. The quality source gate adds immutable schema-7 profiles, actual asset/level measurements, plan-bound quality gates and bounded owner-approved transform correction. Review `docs/status.md`, `docs/phase1-quality.md` and `docs/capability-matrix.md`. Complete v0.1.7 reproducible build and actual native cross-host quality lifecycle acceptance before the Phase 1 closeout. Phase 1 is open.
+Phase 0 authenticated editor/host feasibility and Phase 1 installable core passed for the tested Windows workstation, UE 5.9.0 and Blender 5.3.0 scope. Local v0.1.7 is the verified distribution. Schema-7 quality source and actual installed Codex/Claude lifecycle passed, including independent shared measurements, permission and older-runtime fencing and reinstall persistence. Review `docs/status.md`, `docs/phase1-quality.md` and the final `docs/capability-matrix.md` audit. Phase 2 implementation has yet to begin. Resume the first proposed milestone in `docs/phase2-world-layout.md`: establish the versioned owner-reviewed canonical world layout and stable managed-level realization contracts with actual scoped spatial measurement. Preserve the existing verified core and do not advance past the connected-world gate without evidence.
 
 ## Host instructions
 

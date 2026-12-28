@@ -8,6 +8,7 @@ import subprocess
 import threading
 import time
 import uuid
+from quality_native_evidence import verify_run
 
 
 def exercise(workspace, home, absent=False, unreal=False, external=False, obj_import=None, quality=None):
@@ -83,18 +84,28 @@ def exercise(workspace, home, absent=False, unreal=False, external=False, obj_im
             assert "quality_validate" in server["tools"] and "quality_correction_propose" in server["tools"]
             assert not any(name.startswith("quality_") and "approve" in name for name in server["tools"])
             if quality == "run":
-                request = ids["codexRequest"]
-                profile = call("quality_profile_read", {"projectId": ids["projectId"], "profileId": request["profileId"], "version": request["version"]})
+                run_input = ids["codexRequest"]
+                profile = call("quality_profile_read", {"projectId": ids["projectId"], "profileId": run_input["profileId"], "version": run_input["version"]})
                 assert profile["profileDigest"] == ids["profile"]["profileDigest"]
-                result = call("quality_validate", request)
-                assert result["result"]["report"]["outcome"] == "passed"
-                assert call("quality_validate", request)["replayed"]
-                call("quality_run_read", {"projectId": str(uuid.uuid4()), "runId": request["runId"]}, "UNAUTHORIZED")
+                result = call("quality_validate", run_input)
+                verify_run(result, workspace, run_input, ids["profile"]["profileDigest"], fresh=True)
+                replay = call("quality_validate", run_input)
+                assert replay["replayed"] and replay["runDigest"] == result["runDigest"]
+                call("quality_run_read", {"projectId": str(uuid.uuid4()), "runId": run_input["runId"]}, "UNAUTHORIZED")
+                call("quality_validate", {**run_input, "projectId": str(uuid.uuid4()), "runId": str(uuid.uuid4())}, "UNAUTHORIZED")
                 print("PASS actual installed Codex quality measurement, exact profile, idempotent replay and foreign-project rejection")
+            elif quality == "read-only":
+                run_input = ids["codexRequest"]
+                result = call("quality_run_read", {"projectId": ids["projectId"], "runId": run_input["runId"]})
+                verify_run(result, workspace, run_input, ids["profile"]["profileDigest"], current=True)
+                call("quality_validate", {**run_input, "runId": str(uuid.uuid4())}, "UNAUTHORIZED")
+                call("quality_correction_propose", {"projectId": ids["projectId"], "correctionId": str(uuid.uuid4()),
+                     "runId": run_input["runId"], "runDigest": result["runDigest"], "actorId": str(uuid.uuid4())}, "UNAUTHORIZED")
+                print("PASS actual read-only Codex quality evidence access and validation/correction write denial")
             else:
                 for key in ("codexRequest", "claudeRequest"):
                     result = call("quality_run_read", {"projectId": ids["projectId"], "runId": ids[key]["runId"]})
-                    assert result["result"]["report"]["outcome"] == "passed" and result["validity"] == "current"
+                    verify_run(result, workspace, ids[key], ids["profile"]["profileDigest"], current=True)
                 print("PASS actual reinstalled Codex quality history across hosts")
             return
 
@@ -185,6 +196,7 @@ def exercise(workspace, home, absent=False, unreal=False, external=False, obj_im
             return
 
         ids = json.loads((workspace / "fixture-ids.json").read_text())
+        assert not any(name.startswith("quality_") for name in server["tools"])
         described = call("project_describe", {})
         assert described["projectId"] == ids["projectId"] and described["revision"] == 0, described
         bible = call("game_bible_read", {"projectId": ids["projectId"]})
@@ -215,6 +227,6 @@ if __name__ == "__main__":
     parser.add_argument("--unreal", action="store_true")
     parser.add_argument("--external", action="store_true")
     parser.add_argument("--obj-import", choices=("propose", "read"))
-    parser.add_argument("--quality", choices=("run", "read"))
+    parser.add_argument("--quality", choices=("run", "read", "read-only"))
     args = parser.parse_args()
     exercise(args.workspace.resolve(), args.home.resolve(), args.absent, args.unreal, args.external, args.obj_import, args.quality)
