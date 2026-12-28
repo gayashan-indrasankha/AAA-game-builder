@@ -54,7 +54,7 @@ def stage_runtime(runtime, version):
             destination = runtime / source.relative_to(ROOT)
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, destination)
-    for name in ("scripts/project-memory.mjs", "scripts/unreal-project.mjs", "scripts/asset-registry.mjs", "scripts/quality.mjs", "scripts/blender-discover.ps1", "bridges/unreal/phase0_worker.py",
+    for name in ("scripts/project-memory.mjs", "scripts/unreal-project.mjs", "scripts/asset-registry.mjs", "scripts/quality.mjs", "scripts/world-layout.mjs", "scripts/blender-discover.ps1", "bridges/unreal/phase0_worker.py",
                  "bridges/unreal/production_worker.py", "bridges/blender/geometry_worker.py"):
         destination = runtime / name
         destination.parent.mkdir(parents=True, exist_ok=True)

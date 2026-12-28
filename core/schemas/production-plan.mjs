@@ -3,6 +3,7 @@ import { stableId, entities } from './game-bible.mjs';
 import { edits, unrealId, unrealRevision } from './unreal-operation.mjs';
 import { assetBinding, assetVersion, registeredAssetId, meshPackage } from './asset-registry.mjs';
 import { blenderGeneration } from './blender-asset.mjs';
+import { layoutReference } from './world-layout.mjs';
 
 const label = z.string().trim().min(1).max(200);
 const text = z.string().trim().min(1).max(4000);
@@ -124,6 +125,7 @@ export function topologicalTasks(tasks) {
 }
 
 export const productionPlanSchema = z.strictObject({ schemaVersion: z.literal(1), title: label,
+  worldLayout: layoutReference.optional(),
   requirements: z.array(requirement).min(1).max(256), tasks: z.array(taskSchema).min(1).max(256),
 }).superRefine((plan, context) => {
   function issue(path, message) { context.addIssue({ code: 'custom', path, message }); }

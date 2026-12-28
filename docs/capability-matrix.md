@@ -53,3 +53,14 @@ The full blueprint functional requirements span all phases. Their disposition at
 | FR-14 Capabilities, provenance and cost control | Core local discovery, approved provenance, explicit permission and owner authorization boundaries passed. External provider contracts and measured cost/limit behavior follow approved provider-specific gates. |
 
 **Phase 1 passed** for the defined bounded reusable installable core. The v0.1.7 native package gate passed and the Phase 1 roadmap checklist is complete. The broader world, naturalness, artistic, playable runtime and scaling requirements remain evidence gates in Phases 2–7. The [proposed first Phase 2 milestone](phase2-world-layout.md) defines the next scope; no Phase 2 implementation was started during this audit.
+
+## Phase 2 canonical layout source evidence
+
+| Capability | Observed state |
+| --- | --- |
+| Canonical world layout and graph | Source passed. Versioned owner review, exact Bible references, translation-only centimeters, endpoints, geographic loops, invalid routes and older-runtime fencing. |
+| Managed level realization | Source passed. Real dependency-ordered UE 5.9.0 creation, original imported asset and endpoint marker placement, independent reopen and replay. |
+| Actual spatial quality | Source passed. Reopened actor GUIDs, coordinate/scale and AABB measurements, paired endpoint evidence, 20 cm defect detection, dependent job block and exact owner correction. |
+| Durability and scoped preservation | Source passed. Actual editor rollback, operation/job interruption, cancellation, retry, layout supersession and unaffected independent map/asset evidence. |
+| Native package acceptance | v0.1.8 candidate verification pending. v0.1.7 remains the verified distribution. |
+| Runtime travel, collision/navigation, incremental map realization | Subsequent gates. First verify a genuine linked playable route using the canonical layout and approved scoped resources. |

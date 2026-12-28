@@ -1,6 +1,6 @@
 # AAA Game Builder
 
-**Status: Phase 0 and Phase 1 passed for the verified Windows workstation, Unreal 5.9.0 fixture, and native Codex / Claude Code local v0.1.7 packages. Phase 2 is planned and implementation has yet to begin.**
+**Status: Phase 0 and Phase 1 passed for the verified Windows workstation, Unreal 5.9.0 fixture, and native Codex / Claude Code local v0.1.7 packages. Phase 2 canonical world layout and managed-level realization source acceptance passed. v0.1.8 native package verification is in progress.**
 
 AAA Game Builder is a reusable AI game-production extension for **Codex and Claude Code**. The goal is to turn an original game idea, story, or incremental natural-language direction into a coherent, editable, playable game through a persistent production pipeline. The builder—not a particular game or demo—is the product.
 
@@ -40,7 +40,7 @@ The long-term goal is AAA-caliber game production, including consistent story an
 | [Local Blender asset production](docs/phase1-blender.md) | Pinned original geometry profile, editable sources, plan-bound review and verified Unreal import |
 | [Structured quality validation](docs/phase1-quality.md) | Versioned thresholds, actual measurement, dependency gates and bounded approved correction |
 | [Capability matrix and Phase 1 audit](docs/capability-matrix.md) | Verified capabilities and remaining acceptance gates |
-| [Phase 2 world layout milestone](docs/phase2-world-layout.md) | Proposed canonical spatial graph, level binding and measurable acceptance criteria |
+| [Phase 2 world layout milestone](docs/phase2-world-layout.md) | Canonical spatial graph, managed level realization, measured spatial quality and acceptance evidence |
 | [Cross-agent handoff and complete setup](docs/agent-handoff.md) | Setup, diagnostic inventory, Git workflow and reusable resume prompt |
 | [Adaptive engineering agents](docs/multi-agent-architecture.md) | Development roles, native Codex configuration and validation |
 | [Routing policy](docs/model-routing-policy.md) | Task classification, escalation, model availability and fallback |
@@ -64,6 +64,6 @@ Use a fresh destination; do not clone over an existing project. The current host
 
 ## Next step
 
-Follow the [setup and handoff guide](docs/agent-handoff.md) and the current [project status](docs/status.md). Verified local v0.1.7 packages include the shared server, persistent Game Bible, dependency-aware production, authenticated managed Unreal editing, owner-registered immutable static mesh versions, constrained OBJ import, bounded original Blender generation, and structured quality inspection and approved transform correction. The [Phase 1 audit](docs/capability-matrix.md) records the passed core gate. Next implement the proposed [canonical world layout and managed-level realization](docs/phase2-world-layout.md). Playable connected worlds, packaged game runtime and AAA quality capabilities remain future evidence gates.
+Follow the [setup and handoff guide](docs/agent-handoff.md) and the current [project status](docs/status.md). Verified local v0.1.7 packages include the shared server, persistent Game Bible, dependency-aware production, authenticated managed Unreal editing, owner-registered immutable static mesh versions, constrained OBJ import, bounded original Blender generation, and structured quality inspection and approved transform correction. The [Phase 1 audit](docs/capability-matrix.md) records the passed core gate. Phase 2 source adds [canonical world layout and managed-level realization](docs/phase2-world-layout.md), including actual spatial inspection and scoped repairs. Complete the native package lifecycle gate before distributing v0.1.8. Playable connected worlds, packaged game runtime and AAA quality capabilities remain future evidence gates.
 
 Project name, public distribution terms and business model remain open. No software license has yet been selected.

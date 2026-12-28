@@ -11,6 +11,7 @@ import { ExternalCoordinator } from './external-coordinator.mjs';
 import { AssetRegistry } from '../state/asset-registry.mjs';
 import { verifyInstallation } from '../../bridges/blender/geometry.mjs';
 import { verifyQualityPlan, verifyQualityInspection } from '../state/quality-journal.mjs';
+import { verifyWorldPlan } from '../state/world-layout-journal.mjs';
 
 const reject = (code, message) => { throw new MemoryError(code, message); };
 const revision = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
@@ -31,7 +32,7 @@ export class ProductionStore {
     const writable = !memory.readOnly && (memory.grant.allowProposals || memory.grant.allowJobs);
     const hasSchema = () => Boolean(this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='production_meta'").get());
     const checkSchema = () => {
-      if (![1, 2, 3, 4, 5, 6, 7].includes(schemaVersion(this.db))) {
+      if (![1, 2, 3, 4, 5, 6, 7, 8].includes(schemaVersion(this.db))) {
         reject('UNSUPPORTED_SCHEMA', 'Production journal version is not supported');
       }
     };
@@ -83,6 +84,7 @@ export class ProductionStore {
       for (const task of plan.tasks) verifyQualityInspection(this.db, task, projectId, bibleRevision);
       registerCorrection?.(request);
       verifyQualityPlan(this.db, planId, proposalId, document, bibleRevision);
+      verifyWorldPlan(this.db, planId, proposalId, document, bibleRevision, this.memory.grant.workspace);
       this.db.prepare('INSERT INTO production_proposals VALUES (?,?,?,?,?,?,?, ?,NULL,NULL)')
         .run(proposalId, planId, expectedPlanRevision, bibleRevision, reason, document, 'pending', timestamp());
       return { proposalId, status: 'pending', approvedRevision: null, replayed: false };
@@ -153,6 +155,7 @@ export class ProductionStore {
         next = prior ? prior.revision + 1 : 0;
         const plan = productionPlanSchema.parse(JSON.parse(proposal.document));
         verifyQualityPlan(this.db, proposal.plan_id, proposal.id, proposal.document, proposal.bible_revision);
+        verifyWorldPlan(this.db, proposal.plan_id, proposal.id, proposal.document, proposal.bible_revision, this.memory.grant.workspace);
         for (const task of plan.tasks) verifyQualityInspection(this.db, task, projectId, proposal.bible_revision);
         if (plan.tasks.some(task => task.external)) {
           this.external.validatePlan(plan);
@@ -253,6 +256,7 @@ export class ProductionStore {
     if (!version) reject('PLAN_NOT_APPROVED', 'Production plan is not approved');
     if (version.revision !== planRevision) reject('STALE_PLAN', 'Job belongs to a superseded plan');
     if (this.memory.current().revision !== version.bible_revision) reject('STALE_BIBLE', 'Job belongs to a stale Game Bible revision');
+    verifyWorldPlan(this.db, planId, version.proposal_id, version.document, version.bible_revision, this.memory.grant.workspace);
     return version;
   }
 

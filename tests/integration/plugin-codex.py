@@ -8,10 +8,10 @@ import subprocess
 import threading
 import time
 import uuid
-from quality_native_evidence import verify_run
+from quality_native_evidence import verify_run, verify_spatial_run
 
 
-def exercise(workspace, home, absent=False, unreal=False, external=False, obj_import=None, quality=None):
+def exercise(workspace, home, absent=False, unreal=False, external=False, obj_import=None, quality=None, world=None):
     env = dict(os.environ, CODEX_HOME=str(home))
     process = subprocess.Popen(["codex.exe", "app-server", "--stdio", "--strict-config"],
                                cwd=workspace, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -37,7 +37,7 @@ def exercise(workspace, home, absent=False, unreal=False, external=False, obj_im
         nonlocal counter
         counter += 1
         send({"id": counter, "method": method, "params": params})
-        deadline = time.monotonic() + (450 if external or obj_import or quality else 90)
+        deadline = time.monotonic() + (450 if external or obj_import or quality or world else 90)
         while True:
             msg = messages.get(timeout=max(0, deadline - time.monotonic()))
             if msg is None:
@@ -78,6 +78,31 @@ def exercise(workspace, home, absent=False, unreal=False, external=False, obj_im
             else:
                 assert not reply.get("isError"), reply
             return data
+
+        if world:
+            ids = json.loads((workspace / "world-host-fixture.json").read_text())
+            assert all(name in server["tools"] for name in ("world_layout_read", "world_layout_history", "world_layout_compile", "world_layout_connections", "quality_validate"))
+            assert "world_layout_approve" not in server["tools"]
+            layout = call("world_layout_read", {"projectId": ids["projectId"], "layoutId": ids["layoutReference"]["layoutId"], "version": ids["layoutReference"]["version"]})
+            assert layout["layoutDigest"] == ids["layoutReference"]["layoutDigest"]
+            history = call("world_layout_history", {"projectId": ids["projectId"]})
+            assert [item["layoutDigest"] for item in history] == ids["historyDigests"]
+            request_input = ids["codexRequest"]
+            if world == "run":
+                result = call("quality_validate", request_input)
+                verify_spatial_run(result, workspace, request_input, ids, fresh=True)
+                assert call("quality_validate", request_input)["replayed"]
+                call("world_layout_history", {"projectId": str(uuid.uuid4())}, "UNAUTHORIZED")
+                call("quality_validate", {**request_input, "projectId": str(uuid.uuid4()), "runId": str(uuid.uuid4())}, "UNAUTHORIZED")
+            else:
+                for item in ([request_input] if world == "read-only" else [request_input, ids["claudeRequest"]]):
+                    result = call("quality_run_read", {"projectId": ids["projectId"], "runId": item["runId"]})
+                    verify_spatial_run(result, workspace, item, ids, current=True)
+                if world == "read-only":
+                    call("quality_validate", {**request_input, "runId": str(uuid.uuid4())}, "UNAUTHORIZED")
+                    call("world_layout_propose", ids["proposalRequest"], "UNAUTHORIZED")
+            print(f"PASS actual installed Codex world layout {world}, persistent spatial measurements and authorization")
+            return
 
         if quality:
             ids = json.loads((workspace / "quality-host-fixture.json").read_text())
@@ -228,5 +253,6 @@ if __name__ == "__main__":
     parser.add_argument("--external", action="store_true")
     parser.add_argument("--obj-import", choices=("propose", "read"))
     parser.add_argument("--quality", choices=("run", "read", "read-only"))
+    parser.add_argument("--world-layout", choices=("run", "read", "read-only"))
     args = parser.parse_args()
-    exercise(args.workspace.resolve(), args.home.resolve(), args.absent, args.unreal, args.external, args.obj_import, args.quality)
+    exercise(args.workspace.resolve(), args.home.resolve(), args.absent, args.unreal, args.external, args.obj_import, args.quality, args.world_layout)

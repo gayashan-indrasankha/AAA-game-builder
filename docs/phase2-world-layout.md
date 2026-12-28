@@ -1,6 +1,6 @@
 # Phase 2 first milestone — canonical world layout and managed-level realization
 
-Status: proposed next implementation milestone. Phase 1 native package acceptance is complete. This document defines the next scope and acceptance gate; Phase 2 has no implementation or test result yet.
+Status: source implementation and genuine Unreal fixture acceptance passed. v0.1.8 native package acceptance is a separate gate. Phase 2 remains open.
 
 ## Objective
 
@@ -38,3 +38,51 @@ Use an original disposable world with three canonical locations. Two have an app
 ## Subsequent Phase 2 gates
 
 After the canonical layout and spatial realization pass, verify a narrow actual runtime level-link mechanism on the installed Unreal Engine version. Add collision and navigation/reachability measurements with an independently exercised playable route between the connected locations, stable scene identities and scale throughout. Extend geometry families, material/texture and collision contracts incrementally using approved original or licensed assets. Phase 2 closes only after connected scenes are genuinely traversable and incremental changes preserve unaffected canon, assets and areas. Character performance, facial/voice work, cross-scene audiovisual timing and gameplay systems follow their existing roadmap gates.
+
+## Implemented contracts and owner workflow
+
+The schema-8 world layout journal stores exact versioned proposals and immutable approved layout records in the existing Game Memory SQLite database. A project has one stable world/layout identity. Each version binds the exact project and Unreal registration, current approved Bible revision, canonical location/connection/scene IDs, stable level IDs, locally bounded actor intentions, registered asset pins and reviewed endpoint positions. Canonical location, connection and scene references must be complete. The supported frame is Unreal X-forward/Y-right/Z-up in centimeters, with translation-only origins; Bible coordinate declarations `Engine`, `Unreal` and the explicit frame name are accepted with centimeter units. Endpoint local-to-global arithmetic is exact in the approved contract. Geographic routes use a reachability walk supporting directed and bidirectional geographic loops independently of the production DAG.
+
+Explicit local owner migration requires matching schema-7 editor and memory coordination, idle verified editor and reconciled production/quality attempts. The migration extends memory first and advances grant generations. Repeat the same migration if interrupted between the journals. Schema-7 runtimes refuse schema-8 journals. Keep the verified v0.1.7 distribution and pre-migration owner backups for older projects.
+
+```powershell
+node scripts/unreal-project.mjs enable-world-layout --grant "<editor grant>" --memory-grant "<memory grant>"
+node scripts/world-layout.mjs proposals --memory-grant "<memory grant>" --unreal-grant "<editor grant>"
+node scripts/world-layout.mjs approve --memory-grant "<memory grant>" --unreal-grant "<editor grant>" --proposal "<proposal UUID>" --proposal-digest "<reviewed SHA-256>" --approve
+```
+
+Use `world_layout_propose`, `world_layout_proposals`, `world_layout_history`, and `world_layout_read` through the shared MCP. Layout approval/rejection is local only. `world_layout_compile` takes the exact approved layout identity/version/digest and starting editor revision. It generates stable task/artifact/plan/proposal IDs, an exact deterministic dependency-ordered plan for initial realization, and one independent chain per location. It uses existing typed external operations, exact cumulative asset pins and expected editor revisions. Queue the dependency-ordered plan after distinct standard local owner plan approval. An out-of-order editor revision fails closed. Initial realization requires unused managed map and actor identities; replay of the exact plan returns its existing proposal. Existing managed maps can receive authorized bounded transform corrections. Incremental layout recompilation into already realized maps requires a future explicit map-head reconciliation contract.
+
+The existing memory transaction, editor project/grant locks and authenticated staged/reopen publication fences enforce the layout reference and exact plan at proposal, approval, claim, publication and result acceptance. An approved layout revision fences earlier realization plans. Changed location and connection scopes invalidate affected accepted realization jobs; unrelated accepted jobs and historical evidence remain retained. Current quality runs also pin the exact approved layout version and Bible revision. A prior layout's report stays historical when the layout changes.
+
+`world_layout_quality_propose` builds per-location owner-reviewed quality profiles after real managed realization. Criteria bind stable actor UUID and verified engine GUID, managed level identity, count, local position, translated world position, approved origin extent, rotation and scale, exact cube or asset-version reference, and measured geometry containment. The fixed `inspect_spatial` commandlet action calls Unreal's `Actor.get_actor_bounds(False, False)` for managed components; the actual UE 5.9.0 invocation was verified. It measures map-local axis-aligned bounds (the global extent is translated by the approved origin). Endpoint markers are point contracts with a fixed distinguishable small cube transform. Their point positions may sit on a location boundary. Declared scene geometry must fit within the approved extent with 1 cm tolerance per axis. The published actor bounds API is documented [by Epic](https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/Actor).
+
+Use `quality_validate` for fresh authenticated read-only editor measurements with persistent evidence and the existing job grant. A `qualityProfile`-bound inspection task gates consumers on required criteria, preserving failed reports. `world_layout_connections` independently evaluates both actual world-space marker positions from current scoped persistent run IDs under the editor/grant/read snapshot fence. It returns marker GUIDs, expected/actual positions, per-axis deviations, separation, run and resource digests and deterministic aggregate evidence. Both endpoint criteria and pair separation must meet the reviewed 1 cm tolerance. Missing or stale resource/run evidence is rejected. The component quality runs persist in memory; the pair result is reproducible from those inputs. Bounded transform defects use the existing exact run/profile/layout-bound correction plan, separate owner approval and independent reopen. Unsupported actor identity/version or geometry redesign requires owner review.
+
+## Observed source acceptance
+
+Commands (private disposable workspace output is retained locally):
+
+```powershell
+npm run test:world-layout-contract
+node tests/integration/obj-import-fixture.mjs --unreal-root "<verified UE root>"
+node tests/integration/world-layout.mjs "<printed disposable workspace>"
+node tests/integration/world-layout-bounds.mjs "<same workspace>"
+node tests/integration/world-layout-gates.mjs "<same workspace>"
+node tests/integration/world-host-fixture.mjs "<same workspace>" . setup
+node tests/integration/world-layout-recovery.mjs "<same workspace>"
+npm run test:memory
+npm run test:production
+npm run test:quality-contract
+npm run test:obj-source
+npm run test:external -- --unreal-root "<verified UE root>" --lost-ack-only
+```
+
+- Controlled contract tests passed a valid directed geographic loop, strict frame/units/tolerance/route checks, deterministic realization DAG and measured-coordinate arithmetic. These contract-only observations were synthetic.
+- Genuine UE 5.9.0 original asymmetric OBJ import and independent saved-package reopen passed. Explicit schema-8 migration retained the immutable registry record and rejected the actual extracted v0.1.7 editor and production runtime. An approved original three-location layout survived restart with identical digest. Unknown edge, duplicate level binding, invalid extent, disconnected route, inconsistent endpoint and foreign project were rejected. Proposal replay and wrong approval digest checks passed.
+- Actual dependency-ordered production created three managed maps, placed two registered-identifiable endpoint markers, one exact registered original static mesh and two supported geometry cubes, and independently reopened all three maps. Repeated run requests and repeat compile returned existing identities. All three spatial quality runs passed. Actual reopened geometry bounds were `[10,-70,30]` to `[110,-20,60]` cm for the asymmetric imported mesh and `[-50,-50,-50]` to `[50,50,50]` cm for each cube. All geometry passed approved extent checks.
+- Both actual connected marker world positions were `[500,0,0]` cm. An authorized 20 cm endpoint deviation was measured in a fresh Unreal reopen and the saved pair evidence failed. A plan-bound quality job failed with `QUALITY_GATE_UNRESOLVED` and blocked its downstream job. Explicit owner correction restored the expected position while preserving the marker GUID. A separate actual rollback restored the defect; the independent third level kept its exact map SHA-256, GUIDs and current matching evidence, and the registered asset digest remained intact. Source MCP initialization, tool discovery, current pair evidence, read-only and foreign-project rejection passed via the real SDK client.
+- Actual spatial inspection cancellation and controller interruption were reconciled only after verified editor process absence, with live package hashes unchanged. Plan-bound spatial job interruption, blocked quality receipt, exact replay, successful retry, active cancellation and reconciliation also passed. Reviewed layout v2 preserved history, fenced prior realization/quality work and retained unrelated accepted realization jobs. The independent third location passed the separately approved current layout profile.
+- Existing Game Bible, dependency DAG, retry/cancellation, stale revision, legacy/read-only, strict OBJ parser and quality contract suites passed. Genuine primitive external job publication, actual controller exit, lost acknowledgement reconciliation and duplicate replay passed.
+
+Boundaries: the bounded geometry/marker profiles establish measured spatial placement, registered reference integrity and AABB containment for the supported managed content-only maps. Runtime travel, collision/navigation, terrain/streaming, general spatial transforms, arbitrary mesh generation and seamless incremental rebuilding remain subsequent engineering gates.

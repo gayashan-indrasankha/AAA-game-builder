@@ -31,6 +31,15 @@ export function measureQuality(profile, inspection) {
       case 'asset.integrity': actual = Boolean(mesh); break;
       case 'level.integrity': actual = Boolean(level); break;
       case 'level.actor_count': actual = level?.actors.length; break;
+      case 'level.identity': actual = level?.levelId; break;
+      case 'actor.cube': actual = actor ? actor.mesh === '/Engine/BasicShapes/Cube.Cube' && !actor.assetId : null; break;
+      case 'actor.world_position': actual = actor ? actor.transform.position.map((value, axis) => value + criterion.origin[axis]) : null; break;
+      case 'actor.in_extent': actual = actor ? actor.transform.position.every((value, axis) => value >= criterion.bounds.min[axis] && value <= criterion.bounds.max[axis]) : null; break;
+      case 'actor.geometry_extent': {
+        const measured = level?.actorBounds?.find(item => item.actorId === criterion.actorId);
+        actual = measured ? { min: measured.min, max: measured.max } : undefined;
+        break;
+      }
       case 'actor.identity': actual = actor?.engineGuid ?? null; break;
       case 'actor.asset': actual = actor?.assetId ? { assetId: actor.assetId, version: actor.assetVersion, object: actor.mesh } : null; break;
       case 'actor.position': actual = actor?.transform.position ?? null; break;
@@ -41,6 +50,12 @@ export function measureQuality(profile, inspection) {
     const measurement = { ...base, units: criterion.units, expected: criterion.expected, ...(criterion.actorId ? { actorId: criterion.actorId } : {}) };
     if (actual === undefined) return { ...measurement, outcome: 'blocked', reason: 'MEASUREMENT_UNAVAILABLE' };
     if (actual === null) return { ...measurement, actual, outcome: 'failed', reason: 'TARGET_MISSING_OR_UNREGISTERED' };
+    if (metric === 'actor.geometry_extent') {
+      const delta = { min: actual.min.map((value, axis) => Math.max(0, criterion.expected.min[axis] - value)),
+        max: actual.max.map((value, axis) => Math.max(0, value - criterion.expected.max[axis])) };
+      const maxDeviation = maximum(delta);
+      return { ...measurement, actual, tolerance: criterion.tolerance, deviation: delta, maxDeviation, outcome: maxDeviation <= criterion.tolerance ? 'passed' : 'failed' };
+    }
     if (Object.hasOwn(criterion, 'tolerance')) {
       const delta = difference(criterion.expected, actual, metric === 'actor.rotation');
       const maxDeviation = maximum(delta);

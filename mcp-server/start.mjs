@@ -13,6 +13,8 @@ import { AssetRegistry } from '../core/state/asset-registry.mjs';
 import { registerAssetTools } from './asset-tools.mjs';
 import { QualityStore } from '../core/state/quality-store.mjs';
 import { registerQualityTools } from './quality-tools.mjs';
+import { WorldLayoutStore } from '../core/state/world-layout-store.mjs';
+import { registerWorldLayoutTools } from './world-layout-tools.mjs';
 
 export function createServer({ grant, memoryGrant, unrealGrant, readOnly = false, memoryReadOnly = readOnly }) {
   if ((!grant && !memoryGrant && !unrealGrant) || (grant && (memoryGrant || unrealGrant))) throw new Error('An authorized local project grant is required');
@@ -31,7 +33,8 @@ export function createServer({ grant, memoryGrant, unrealGrant, readOnly = false
       registerMemoryTools(server, memory);
       const production = new ProductionStore(memory, { unreal });
       registerProductionTools(server, production);
-      if (unreal?.project.schemaVersion === 7) registerQualityTools(server, new QualityStore(memory, unreal, production));
+      if (unreal?.project.schemaVersion >= 7) registerQualityTools(server, new QualityStore(memory, unreal, production));
+      if (unreal?.project.schemaVersion === 8) registerWorldLayoutTools(server, new WorldLayoutStore(memory, unreal, production));
     }
     if (unreal) registerUnrealTools(server, unreal);
   }

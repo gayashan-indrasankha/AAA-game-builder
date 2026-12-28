@@ -1,5 +1,6 @@
 import { digest, timestamp } from './production-journal.mjs';
 import { MemoryError } from './game-memory.mjs';
+import { verifySpatialProfile } from './world-layout-journal.mjs';
 
 export const qualitySchema = `
   CREATE TABLE IF NOT EXISTS quality_profile_proposals (
@@ -77,6 +78,7 @@ export function verifyQualityPlan(db, planId, proposalId, document, bibleRevisio
   if (!reserved || tasks.length !== 1 || designated.length !== 1 || designated[0].qualityCorrection.correctionId !== planId) reject('Missing exact quality correction binding', 'STALE_QUALITY_CORRECTION');
   const correction = readQualityCorrection(db, planId), run = readQualityRun(db, correction.request.runId);
   const profile = readQualityProfile(db, correction.profileId, correction.profileVersion);
+  verifySpatialProfile(db, profile.profile, bibleRevision);
   if (proposalId !== correction.planRequest.proposalId || document !== json(correction.planRequest.plan) || bibleRevision !== correction.planRequest.bibleRevision
       || run.status !== 'completed' || run.runDigest !== correction.request.runDigest || designated[0].qualityCorrection.runDigest !== run.runDigest || run.result?.report.outcome !== 'failed'
       || run.result.profileDigest !== profile.profileDigest || correction.profileDigest !== profile.profileDigest
@@ -88,6 +90,7 @@ export function verifyQualityInspection(db, task, projectId, bibleRevision) {
   if (!task.qualityProfile) return null;
   if (!hasQuality(db)) reject('Local owner must enable quality coordination', 'QUALITY_UPGRADE_REQUIRED');
   const ref = task.qualityProfile, record = readQualityProfile(db, ref.profileId, ref.version);
+  verifySpatialProfile(db, record.profile, bibleRevision);
   const target = record.profile.target, external = task.external;
   const expectedPins = target.kind === 'asset' ? [target.asset] : target.assets;
   const ordered = pins => [...pins].sort((a, b) => (a.assetId + ':' + a.version).localeCompare(b.assetId + ':' + b.version));

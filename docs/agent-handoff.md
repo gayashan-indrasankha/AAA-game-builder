@@ -49,7 +49,7 @@ In the same Codex client, resume the exact thread or session where possible. Ses
 
 ## Current capability and gate
 
-Phase 0 authenticated editor/host feasibility and Phase 1 installable core passed for the tested Windows workstation, UE 5.9.0 and Blender 5.3.0 scope. Local v0.1.7 is the verified distribution. Schema-7 quality source and actual installed Codex/Claude lifecycle passed, including independent shared measurements, permission and older-runtime fencing and reinstall persistence. Review `docs/status.md`, `docs/phase1-quality.md` and the final `docs/capability-matrix.md` audit. Phase 2 implementation has yet to begin. Resume the first proposed milestone in `docs/phase2-world-layout.md`: establish the versioned owner-reviewed canonical world layout and stable managed-level realization contracts with actual scoped spatial measurement. Preserve the existing verified core and do not advance past the connected-world gate without evidence.
+Phase 0 authenticated editor/host feasibility and Phase 1 installable core passed for the tested Windows workstation, UE 5.9.0 and Blender 5.3.0 scope. Local v0.1.7 is the verified distribution. Phase 2 schema-8 canonical layout source acceptance passed, including actual three-map realization, measured endpoint detection and correction, durable job interruption, cancellation, rollback and scoped evidence. The v0.1.8 native acceptance gate is next. Reuse the prepared disposable fixture's `world-host-fixture.json` and actual native harnesses documented in `docs/phase2-world-layout.md`. Review `docs/status.md` and `docs/capability-matrix.md` for the latest gate. Runtime linking, collision and navigation remain subsequent Phase 2 work.
 
 ## Host instructions
 

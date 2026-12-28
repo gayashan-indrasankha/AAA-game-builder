@@ -70,7 +70,8 @@ See [initial Phase 1 core](phase1-core.md), [production planning](phase1-product
 
 ### Phase 2 first implementation milestone
 
-- [ ] Establish an owner-reviewed versioned canonical world layout, stable location-to-level bindings, spatial connection contracts and scoped real level realization/measurement using the verified v0.1.7 core. See [proposed world layout architecture and acceptance tests](phase2-world-layout.md).
+- [x] Establish an owner-reviewed versioned canonical world layout, stable location-to-level bindings, spatial connection contracts and scoped real level realization/measurement. Actual source acceptance passed, including quality gate, correction, interruption, rollback and scoped preservation. See [world layout architecture and acceptance tests](phase2-world-layout.md).
+- [ ] Certify reproducible v0.1.8 development packages after actual native Codex and Claude installation, discovery, current layout measurement, authorization and reinstall persistence.
 - [ ] After the layout gate, verify a genuine runtime level-link mechanism, collision/navigation and playable connected route. Expand supported asset geometry and material/collision contracts with explicit provenance and real acceptance tests. Keep character and audiovisual work in their subsequent phases.
 
 ## Progress discipline

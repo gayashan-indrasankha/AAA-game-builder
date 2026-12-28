@@ -441,6 +441,7 @@ export class ExternalCoordinator {
       } else if (task.external.operation.kind !== 'apply') {
         const options = { signal: controller.signal, binding,
           expectedRevision: task.external.expectedEditorRevision, operationId: binding.operationId,
+          spatial: Boolean(task.qualityProfile && verifyQualityInspection(this.db, task, binding.memoryProjectId, binding.bibleRevision).profile.criteria.some(item => item.metric === 'actor.geometry_extent')),
           beforeStart: () => { this.assertFence(job, task, binding); this.validateHeads(job, task, this.unreal.observe()); },
           accept: (receipt, inventory) => this.memory.transaction(() => this.acceptInspection(job, task, binding, receipt, inventory)) };
         if (task.external.operation.kind === 'inspect_assets') {

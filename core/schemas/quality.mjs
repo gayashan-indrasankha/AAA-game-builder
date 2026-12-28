@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { stableId } from './game-bible.mjs';
 import { assetBinding, objectReference } from './asset-registry.mjs';
 import { unrealRevision, transform } from './unreal-operation.mjs';
+import { approvedLayoutReference } from './world-layout.mjs';
 
 export const sha256 = z.string().regex(/^[a-f0-9]{64}$/);
 const revision = unrealRevision;
@@ -19,6 +20,11 @@ export const qualityCriterion = z.discriminatedUnion('metric', [
   z.strictObject({ ...base, metric: z.literal('asset.integrity'), units: z.literal('boolean'), expected: z.literal(true) }),
   z.strictObject({ ...base, metric: z.literal('level.integrity'), units: z.literal('boolean'), expected: z.literal(true) }),
   z.strictObject({ ...base, metric: z.literal('actor.position'), actorId: stableId, units: z.literal('centimeters'), expected: transform.shape.position, tolerance }),
+  z.strictObject({ ...base, metric: z.literal('actor.world_position'), actorId: stableId, units: z.literal('centimeters'), origin: transform.shape.position, expected: transform.shape.position, tolerance }),
+  z.strictObject({ ...base, metric: z.literal('actor.in_extent'), actorId: stableId, units: z.literal('boolean'), expected: z.literal(true), bounds: z.strictObject({ min: transform.shape.position, max: transform.shape.position }) }),
+  z.strictObject({ ...base, metric: z.literal('actor.geometry_extent'), actorId: stableId, units: z.literal('centimeters'), expected: z.strictObject({ min: transform.shape.position, max: transform.shape.position }), tolerance }),
+  z.strictObject({ ...base, metric: z.literal('level.identity'), units: z.literal('identity'), expected: stableId }),
+  z.strictObject({ ...base, metric: z.literal('actor.cube'), actorId: stableId, units: z.literal('boolean'), expected: z.literal(true) }),
   z.strictObject({ ...base, metric: z.literal('actor.rotation'), actorId: stableId, units: z.literal('degrees'), expected: transform.shape.rotation, tolerance }),
   z.strictObject({ ...base, metric: z.literal('actor.scale'), actorId: stableId, units: z.literal('ratio'), expected: transform.shape.scale, tolerance }),
   z.strictObject({ ...base, metric: z.literal('actor.identity'), actorId: stableId, units: z.literal('identity'), expected: z.string().regex(/^[0-9a-f]{32}$/) }),
@@ -28,6 +34,7 @@ export const qualityCriterion = z.discriminatedUnion('metric', [
 ]);
 
 export const qualityProfile = z.strictObject({ schemaVersion: z.literal(1), title: z.string().trim().min(1).max(200),
+  worldLayout: approvedLayoutReference.optional(),
   target: z.discriminatedUnion('kind', [
     z.strictObject({ kind: z.literal('asset'), asset: assetBinding }),
     z.strictObject({ kind: z.literal('level'), levelId: stableId, assets: z.array(assetBinding).max(128) }),
@@ -43,6 +50,7 @@ export const qualityProfile = z.strictObject({ schemaVersion: z.literal(1), titl
   if (!unique(measurementKeys)) context.addIssue({ code: 'custom', message: 'Conflicting duplicate measurement criteria are unsupported' });
   for (const criterion of criteria) {
     const metric = criterion.metric;
+    if (['actor.world_position', 'actor.in_extent', 'actor.geometry_extent', 'level.identity', 'actor.cube'].includes(metric) && (!profile.worldLayout || target.kind !== 'level')) context.addIssue({ code: 'custom', message: 'Spatial criteria require an approved layout target' });
     if ((target.kind === 'asset' && /^(actor|level)\./.test(metric)) || (target.kind === 'level' && /^(mesh|asset)\./.test(metric))) context.addIssue({ code: 'custom', message: 'Measurement must match its target type' });
     if (metric === 'mesh.bounds' && criterion.expected.min.some((value, axis) => value > criterion.expected.max[axis])) context.addIssue({ code: 'custom', message: 'Bounds minimum exceeds maximum' });
   }

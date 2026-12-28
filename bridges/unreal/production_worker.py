@@ -79,12 +79,22 @@ def actor_report(actor, registered):
                           "scale": [scale.x, scale.y, scale.z]}}
 
 
-def inspect_level(actors, level_id, registered):
+def inspect_level(actors, level_id, registered, spatial=False):
     all_actors = actors.get_all_level_actors()
     reports = [actor_report(actor, registered) for actor in all_actors if actor_identity(actor)]
     require(len(reports) == len({actor["actorId"] for actor in reports}), "Duplicate managed actor IDs")
-    return {"levelId": level_id, "package": level_path(level_id),
-            "actors": sorted(reports, key=lambda item: item["actorId"]), "totalActors": len(all_actors)}
+    report = {"levelId": level_id, "package": level_path(level_id),
+              "actors": sorted(reports, key=lambda item: item["actorId"]), "totalActors": len(all_actors)}
+    if spatial:
+        bounds = []
+        for actor in all_actors:
+            actor_id = actor_identity(actor)
+            if actor_id:
+                origin, extent = actor.get_actor_bounds(False, False)
+                bounds.append({"actorId": actor_id, "min": [origin.x-extent.x, origin.y-extent.y, origin.z-extent.z],
+                               "max": [origin.x+extent.x, origin.y+extent.y, origin.z+extent.z]})
+        report["actorBounds"] = sorted(bounds, key=lambda item: item["actorId"])
+    return report
 
 
 def apply_transform(actor, value):
@@ -220,7 +230,7 @@ def run_action(request):
         require(type(packages) is list and 1 <= len(packages) <= 8 and not changes and not level_ids, "Invalid asset inspection")
         require(action != "inspect_import" or len(packages) == 1, "Expected one imported package")
         return [], [], [mesh_report(package, action != "inspect_assets") for package in packages]
-    require(action in ("inspect", "apply") and type(changes) is list and type(level_ids) is list
+    require(action in ("inspect", "inspect_spatial", "apply") and type(changes) is list and type(level_ids) is list
             and len(changes) <= 8 and len(level_ids) <= 8, "Invalid request shape")
     require(all(identifier(value) for value in level_ids) and len(set(level_ids)) == len(level_ids), "Invalid level IDs")
     registered = {}
@@ -236,7 +246,7 @@ def run_action(request):
         key = asset["assetId"] + ":" + str(asset["assetVersion"])
         require(key not in registered, "Duplicate registered asset version")
         registered[key] = asset
-    require((action == "apply" and changes and not level_ids) or (action == "inspect" and not changes), "Invalid operation")
+    require((action == "apply" and changes and not level_ids) or (action in ("inspect", "inspect_spatial") and not changes), "Invalid operation")
     levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     assets = unreal.get_editor_subsystem(unreal.EditorAssetSubsystem)
@@ -305,7 +315,7 @@ def run_action(request):
     reports = []
     for level_id in sorted(affected):
         load_level(levels, level_id)
-        reports.append(inspect_level(actors, level_id, registered))
+        reports.append(inspect_level(actors, level_id, registered, action == "inspect_spatial"))
     registry = unreal.AssetRegistryHelpers.get_asset_registry()
     registry.scan_paths_synchronous(["/Game"], True)
     records = registry.get_assets_by_path("/Game", recursive=True)

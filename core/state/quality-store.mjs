@@ -8,6 +8,7 @@ import { equalInventory } from './unreal-inventory.mjs';
 import { assertEditorIdle } from '../../bridges/unreal/production-editor.mjs';
 import { qualityPins as pins, qualityScope as scope, qualityResult, blockedQualityResult } from '../validators/quality-evidence.mjs';
 import { ProductionStore } from '../orchestration/production-store.mjs';
+import { verifySpatialProfile } from './world-layout-journal.mjs';
 
 const json = JSON.stringify, parse = JSON.parse;
 const reject = (code, message) => { throw new MemoryError(code, message); };
@@ -15,8 +16,8 @@ const codeFor = error => typeof error?.code === 'string' && /^[A-Z_]{1,64}$/.tes
 
 export class QualityStore {
   constructor(memory, unreal, production = new ProductionStore(memory, { unreal })) {
-    if (!unreal || unreal.project.workspace !== memory.grant.workspace || unreal.project.schemaVersion !== 7
-      || schemaVersion(memory.db) !== 7 || !hasQuality(memory.db) || !unreal.assetRegistry) reject('QUALITY_UPGRADE_REQUIRED', 'Local owner must enable both matching quality journals');
+    if (!unreal || unreal.project.workspace !== memory.grant.workspace || unreal.project.schemaVersion < 7
+      || schemaVersion(memory.db) !== unreal.project.schemaVersion || !hasQuality(memory.db) || !unreal.assetRegistry) reject('QUALITY_UPGRADE_REQUIRED', 'Local owner must enable both matching quality journals');
     this.memory = memory; this.db = memory.db; this.unreal = unreal; this.registry = unreal.assetRegistry; this.production = production;
     this.active = new Map();
   }
@@ -31,7 +32,8 @@ export class QualityStore {
     this.authorize(projectId);
     return { schemaVersion: 1, validators: [{ id: 'unreal.verified-inspection', version: 1,
       asset: ['mesh.bounds', 'mesh.vertices', 'mesh.triangles', 'mesh.lods', 'mesh.object', 'mesh.materials', 'asset.integrity'],
-      level: ['level.actor_count', 'level.integrity', 'actor.position', 'actor.rotation', 'actor.scale', 'actor.identity', 'actor.asset'] }],
+      level: ['level.actor_count', 'level.integrity', 'actor.position', 'actor.rotation', 'actor.scale', 'actor.identity', 'actor.asset',
+        ...(this.unreal.project.schemaVersion >= 8 ? ['level.identity', 'actor.world_position', 'actor.in_extent', 'actor.geometry_extent', 'actor.cube'] : [])] }],
       humanReview: true, unsupported: true, correction: ['actor.position', 'actor.rotation', 'actor.scale'],
       canPersist: !this.memory.readOnly && this.memory.grant.allowJobs, canPropose: !this.memory.readOnly && this.memory.grant.allowProposals };
   }
@@ -54,6 +56,14 @@ export class QualityStore {
   checkProfileRequest(request) {
     if (this.memory.current().revision !== request.bibleRevision || latestQualityVersion(this.db, request.profileId) !== request.expectedVersion) reject('STALE_QUALITY_PROFILE', 'Profile proposal targets a stale canon or version');
     this.registry.verifyBindings(this.unreal.project.id, pins(request.profile.target));
+    if (request.profile.worldLayout) {
+      verifySpatialProfile(this.db, request.profile, request.bibleRevision);
+      const level = parse(this.unreal.ready().levels)[request.profile.target.levelId];
+      for (const criterion of request.profile.criteria) {
+        if (criterion.metric === 'actor.identity' && level?.actors.find(actor => actor.actorId === criterion.actorId)?.engineGuid !== criterion.expected) reject('WORLD_LAYOUT_INTEGRITY', 'Spatial profile GUID must match the realized level');
+        if (criterion.metric === 'actor.asset' && this.registry.read(this.unreal.project.id, criterion.expected.assetId, criterion.expected.version).mesh.object !== criterion.expected.object) reject('WORLD_LAYOUT_INTEGRITY', 'Spatial profile object must match the exact registered version');
+      }
+    }
     if (request.expectedVersion !== null) {
       const prior = readQualityProfile(this.db, request.profileId, request.expectedVersion);
       const priorTarget = prior.profile.target, nextTarget = request.profile.target;
@@ -102,6 +112,7 @@ export class QualityStore {
     const record = readQualityProfile(this.db, request.profileId, request.version);
     if (record.projectId !== request.projectId || record.bibleRevision !== request.bibleRevision || this.memory.current().revision !== request.bibleRevision
       || latestQualityVersion(this.db, request.profileId) !== request.version) reject('STALE_QUALITY_PROFILE', 'Use a current owner-approved quality profile and canon revision');
+    verifySpatialProfile(this.db, record.profile, request.bibleRevision);
     return record;
   }
 
@@ -190,7 +201,7 @@ export class QualityStore {
         return persist ? this.memory.transaction(finish) : finish();
       };
       const options = { signal: controller.signal, expectedRevision: request.editorRevision, operationId: request.runId,
-        beforeStart: fence, accept, binding: { external: { assets: pins(profile.target) } } };
+        beforeStart: fence, accept, binding: { external: { assets: pins(profile.target) } }, spatial: profile.criteria.some(item => item.metric === 'actor.geometry_extent') };
       if (profile.target.kind === 'asset') return await this.registry.inspectProduction(this.unreal.project.id, pins(profile.target), { ...options, quality: true });
       return await this.unreal.inspect(this.unreal.project.id, [profile.target.levelId], options);
     } catch (error) {
@@ -247,7 +258,7 @@ export class QualityStore {
       if (json(scope(profile.profile.target, observed)) !== json(result.resources)) return 'stale';
       try { this.registry.verifyBindings(this.unreal.project.id, pins(profile.profile.target)); } catch (error) { return error.code === 'UNAUTHORIZED' ? 'unverified' : 'stale'; }
       return equalInventory(observed, parse(this.unreal.state().inventory)) ? 'current' : 'unverified';
-    })); } catch (error) { return ['STALE_QUALITY_PROFILE', 'QUALITY_SCOPE_CHANGED'].includes(error.code) ? 'stale' : 'unverified'; }
+    })); } catch (error) { return ['STALE_QUALITY_PROFILE', 'STALE_WORLD_LAYOUT', 'QUALITY_SCOPE_CHANGED'].includes(error.code) ? 'stale' : 'unverified'; }
   }
   readRun(projectId, runId) {
     this.authorize(projectId);
@@ -276,7 +287,7 @@ export class QualityStore {
     const actor = run.result.inspection.levels[0].actors.find(item => item.actorId === request.actorId);
     if (!actor) reject('CORRECTION_UNSUPPORTED', 'Actor must exist in the verified level');
     const failures = run.result.report.results.filter(item => item.actorId === request.actorId && item.outcome === 'failed');
-    if (failures.some(item => ['actor.identity', 'actor.asset'].includes(item.metric))) reject('CORRECTION_UNSUPPORTED', 'Actor identity/version defect requires owner review');
+    if (failures.some(item => ['actor.identity', 'actor.asset', 'actor.cube'].includes(item.metric))) reject('CORRECTION_UNSUPPORTED', 'Actor identity/version defect requires owner review');
     const fields = failures.filter(item => ['actor.position', 'actor.rotation', 'actor.scale'].includes(item.metric));
     if (!fields.length) reject('CORRECTION_UNSUPPORTED', 'No supported measured transform defect');
     const desired = structuredClone(actor.transform);

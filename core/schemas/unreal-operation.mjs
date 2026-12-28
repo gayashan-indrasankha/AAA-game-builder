@@ -37,7 +37,9 @@ const actor = z.union([
     materials: z.array(objectReference).min(1).max(32) }),
 ]);
 export const levelReport = z.strictObject({ levelId: unrealId, package: z.string(),
-  actors: z.array(actor).max(1024), totalActors: z.number().int().nonnegative() });
+  actors: z.array(actor).max(1024), totalActors: z.number().int().nonnegative(),
+  actorBounds: z.array(z.strictObject({ actorId: unrealId, min: z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]),
+    max: z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]) })).max(1024).optional() });
 export const assetReport = z.strictObject({ package: z.string().startsWith('/Game/'), class: z.string() });
 export const workerResult = z.strictObject({
   project_id: unrealId, operation_id: unrealId, engine_version: z.string().startsWith('5.9.0-61469031'),

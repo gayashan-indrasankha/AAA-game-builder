@@ -13,13 +13,14 @@ import { productionSchema, enableExternalSchema, schemaVersion } from './product
 import { blenderInstallation } from '../schemas/blender-asset.mjs';
 import { assertBlenderIdle, blenderInstallationFor } from '../../bridges/blender/geometry.mjs';
 import { qualitySchema, hasQuality } from './quality-journal.mjs';
+import { worldLayoutSchema } from './world-layout-journal.mjs';
 
 const reject = (code, message) => { throw new BridgeError(code, message); };
 const permissionsSchema = z.strictObject({ read: z.boolean(), write: z.boolean(), execute: z.boolean(), rollback: z.boolean() });
-const grantSchema = z.strictObject({ schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6), z.literal(7)]), projectId: unrealId, workspace: z.string(),
+const grantSchema = z.strictObject({ schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6), z.literal(7), z.literal(8)]), projectId: unrealId, workspace: z.string(),
   descriptor: z.string().regex(/^[A-Za-z0-9_ -]+\.uproject$/), descriptorHash: z.string().regex(/^[0-9a-f]{64}$/),
   unrealRoot: z.string(), generation: z.number().int().nonnegative(), permissions: permissionsSchema, blender: blenderInstallation.optional() })
-  .refine(grant => grant.schemaVersion === 7 || (grant.schemaVersion === 6) === Boolean(grant.blender), 'Blender grant requires schema 6 or 7');
+  .refine(grant => grant.schemaVersion >= 7 || (grant.schemaVersion === 6) === Boolean(grant.blender), 'Blender grant requires schema 6 or later');
 const marshal = value => JSON.stringify(value);
 const parse = value => JSON.parse(value);
 const permissions = ['read', 'write', 'execute', 'rollback'];
@@ -156,6 +157,10 @@ export function enableQualityValidation(grantFile, memory) {
   return enableAssetProtocol(grantFile, memory, 7);
 }
 
+export function enableWorldLayout(grantFile, memory) {
+  return enableAssetProtocol(grantFile, memory, 8);
+}
+
 function enableAssetProtocol(grantFile, memory, version, blender) {
   if (!memory || memory.readOnly) reject('UNAUTHORIZED', 'Version coordination requires both local writable owner grants');
   return upgradeUnrealProtocol(grantFile, version, project => {
@@ -167,13 +172,15 @@ function enableAssetProtocol(grantFile, memory, version, blender) {
       memory.authorize(memory.grant.projectId);
       memory.db.exec(productionSchema);
       const prior = schemaVersion(memory.db);
-      if (![1, 2, 3, 4, 5, 6, 7].includes(prior)) reject('UNSUPPORTED_SCHEMA', 'Production journal version is not supported');
+      if (![1, 2, 3, 4, 5, 6, 7, 8].includes(prior)) reject('UNSUPPORTED_SCHEMA', 'Production journal version is not supported');
+      if (version === 8 && (prior < 7 || project.schemaVersion < 7)) reject('WORLD_LAYOUT_UPGRADE_REQUIRED', 'Enable quality coordination before world layout migration');
       if (memory.db.prepare("SELECT 1 FROM sqlite_master WHERE name='production_external_attempts'").get()
         && memory.db.prepare("SELECT 1 FROM production_external_attempts WHERE status='pending'").get()) {
         reject('RECOVERY_REQUIRED', 'Reconcile pending production attempts before upgrading the grant');
       }
       enableExternalSchema(memory.db, version);
       if (version === 7) memory.db.exec(qualitySchema);
+      if (version === 8) memory.db.exec(worldLayoutSchema);
       if (hasQuality(memory.db) && memory.db.prepare("SELECT 1 FROM quality_runs WHERE status='running'").get()) reject('RECOVERY_REQUIRED', 'Reconcile pending quality runs before upgrading the grant');
       return project.schemaVersion < version || prior < version || Boolean(blender && !project.blender);
     });
@@ -384,7 +391,7 @@ export class UnrealProject {
           .run(pid, Date.now() + this.timeoutMs + 60_000, request.operation_id, this.ownerId);
       } : undefined });
   }
-  async inspect(projectId, levelIds = [], { signal, accept, expectedRevision, beforeStart, operationId, binding } = {}) {
+  async inspect(projectId, levelIds = [], { signal, accept, expectedRevision, beforeStart, operationId, binding, spatial = false } = {}) {
     this.authorize(projectId, 'read', 'execute');
     return this.locked(async () => {
       beforeStart?.();
@@ -396,12 +403,15 @@ export class UnrealProject {
       const id = operationId ?? randomUUID(), directory = this.directory(id);
       mkdirSync(directory);
       const stage = await this.stage(state, directory);
-      const report = await this.invoke(stage, directory, 'inspect', { operation_id: id, action: 'inspect', changes: [], level_ids: levelIds,
+      if (spatial && this.project.schemaVersion < 8) reject('WORLD_LAYOUT_UPGRADE_REQUIRED', 'Spatial inspection requires explicit world layout coordination');
+      const report = await this.invoke(stage, directory, 'inspect', { operation_id: id, action: spatial ? 'inspect_spatial' : 'inspect', changes: [], level_ids: levelIds,
         ...this.assetWorkerFields(records) }, signal);
       if (!equalInventory(inventory(stage, this.project.descriptor), parse(state.inventory))
           || !equalInventory(this.observe(), parse(state.inventory))) reject('EXTERNAL_CHANGE', 'Inventory changed during inspection');
       this.authorize(projectId, 'read', 'execute');
       validateReports(prior, report.levels, levelIds);
+      if (spatial && report.levels.some(level => !level.actorBounds || level.actorBounds.length !== level.actors.length || new Set(level.actorBounds.map(item => item.actorId)).size !== level.actors.length ||
+        level.actorBounds.some(item => !level.actors.some(actor => actor.actorId === item.actorId) || item.min.some((value, axis) => value > item.max[axis])))) reject('WORLD_LAYOUT_INTEGRITY', 'Spatial measurement is incomplete or invalid');
       for (const record of records) {
         if (this.assetRegistry.read(projectId, record.assetId, record.version).recordDigest !== record.recordDigest) {
           reject('STALE_ASSET', 'Registered asset changed during inspection');

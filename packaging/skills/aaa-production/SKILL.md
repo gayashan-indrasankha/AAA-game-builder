@@ -75,3 +75,18 @@ plan for local owner approval. Execute through the existing production job tools
 reconcile uncertainty before retry, and revalidate with the correction UUID.
 Record unsupported checks and human-review requirements explicitly. Preserve
 immutable profile/evidence versions, and keep correction attempts bounded.
+
+With owner-enabled schema 8, read `world_layout_history` before proposing a
+canonical spatial layout. Preserve Bible location/connection IDs and stable
+managed level and endpoint identities. The supported global frame uses Unreal
+centimeters with translation-only location origins. Prepare the immutable proposal
+with `world_layout_propose`; the local owner reviews and approves its digest.
+Use `world_layout_compile` to build a deterministic initial realization plan,
+then obtain separate local owner plan approval and execute the ordered jobs.
+The compiler requires unused managed level/actor identities. Existing scenes
+require reconciliation or exact authorized quality corrections. After realization,
+use `world_layout_quality_propose` for owner-reviewed spatial profiles, and
+`quality_validate` for actual independent scene measurements. Evaluate connected
+endpoints with `world_layout_connections` using current persistent run IDs for
+both ends. A spatial contract does not establish collision, navigation or runtime
+travel. Preserve excluded levels, exact versioned asset pins and historical evidence.

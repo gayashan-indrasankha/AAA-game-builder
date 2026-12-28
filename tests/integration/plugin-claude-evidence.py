@@ -2,10 +2,10 @@
 import argparse
 import json
 import pathlib
-from quality_native_evidence import verify_run
+from quality_native_evidence import verify_run, verify_spatial_run
 
 
-def verify(log, fixture, external=False, obj_import=None, quality=None, require_job_denial=False):
+def verify(log, fixture, external=False, obj_import=None, quality=None, require_job_denial=False, world=None):
     ids = json.loads(fixture.read_text(encoding="utf-8"))
     messages = [json.loads(line) for line in log.read_text(encoding="utf-8-sig").splitlines() if line.strip()]
     initialized = next(m for m in messages if m["type"] == "system" and m.get("subtype") == "init")
@@ -28,6 +28,22 @@ def verify(log, fixture, external=False, obj_import=None, quality=None, require_
                 data = json.loads(raw if isinstance(raw, str) else raw[0]["text"])
                 results.setdefault(calls[item["tool_use_id"]]["name"][len(prefix):], []).append((data, item.get("is_error", False)))
     assert any(m["type"] == "result" and m["subtype"] == "success" and not m["is_error"] for m in messages)
+    if world:
+        layout = next(data for data, error in results["world_layout_read"] if not error)
+        assert layout["layoutDigest"] == ids["layoutReference"]["layoutDigest"]
+        history = next(data for data, error in results["world_layout_history"] if not error)
+        assert [item["layoutDigest"] for item in history] == ids["historyDigests"]
+        runs = results["quality_run_read"]
+        for request in ([ids["codexRequest"]] if world == "run" else [ids["codexRequest"], ids["claudeRequest"]]):
+            result = next(data for data, error in runs if not error and data["runId"] == request["runId"])
+            verify_spatial_run(result, fixture.parent, request, ids, current=True)
+        if world == "run":
+            result = next(data for data, error in results["quality_validate"] if not error and data["runId"] == ids["claudeRequest"]["runId"])
+            verify_spatial_run(result, fixture.parent, ids["claudeRequest"], ids, fresh=True)
+            assert any(error and data["code"] == "UNAUTHORIZED" for data, error in results["world_layout_history"])
+            assert any(error and data["code"] == "UNAUTHORIZED" for data, error in results["quality_validate"])
+        print(f"PASS actual Claude native world layout {world}, shared persistent spatial measurements and authorization")
+        return
     if quality:
         runs = results["quality_run_read"]
         expected = [ids["codexRequest"]] if quality == "run" else [ids["codexRequest"], ids["claudeRequest"]]
@@ -117,6 +133,7 @@ if __name__ == "__main__":
     parser.add_argument("--external", action="store_true")
     parser.add_argument("--obj-import", choices=("propose", "read"))
     parser.add_argument("--quality", choices=("run", "read"))
+    parser.add_argument("--world-layout", choices=("run", "read"))
     parser.add_argument("--require-job-denial", action="store_true")
     args = parser.parse_args()
-    verify(args.log, args.fixture, args.external, args.obj_import, args.quality, args.require_job_denial)
+    verify(args.log, args.fixture, args.external, args.obj_import, args.quality, args.require_job_denial, args.world_layout)
