@@ -70,7 +70,7 @@ The full blueprint functional requirements span all phases. Their disposition at
 | Capability | Observed state |
 | --- | --- |
 | Native level linking and actual automated movement | Actual UE 5.9.0 PIE persistent route with two translated always-loaded levels. Real forward and reverse native Character movement passed within 14 cm of both targets; original source/asset identities retained. |
-| Runtime collision and navigation | Actual complete paths, floor hits, 34/88 cm capsule and clear-route measurement passed. Real controlled obstruction failed the runtime quality gate and blocked its dependent job. |
-| Runtime authorization and recovery | Schema-9 migration, old-runtime rejection, route approval and publication, actual launch timeout, idle reconciliation and successful exact-job retry passed. Remaining correction, rollback and full interruption/cancellation gates in progress. |
+| Runtime collision and navigation | Actual complete paths, floor hits, 34/88 cm capsule and clear-route measurement passed. Real controlled obstruction failed the runtime quality gate and blocked its dependent job. Owner-approved minimal transform correction and independent passing runtime revalidation succeeded. Rollback invalidated affected runtime evidence; rollback reversal preserved independent map and asset evidence. |
+| Runtime authorization and recovery | Schema-9 migration, old-runtime rejection, route approval and publication, actual launch timeout, idle reconciliation and successful exact-job retry passed. Actual correction and rollback passed. Full runtime interruption/cancellation gates remain pending. |
 | Native v0.1.9 package | Pending source gate and native install/reinstall acceptance. v0.1.8 remains verified. |
 | Standalone/package execution and human playtesting | Not run. Dynamic streaming, full gameplay and broader asset and incremental map realization remain subsequent work. |
