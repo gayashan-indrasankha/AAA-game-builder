@@ -1,4 +1,4 @@
-import { externalNames, assetExternalNames, blenderExternalName } from '../schemas/production-plan.mjs';
+import { externalNames, assetExternalNames, blenderExternalName, runtimeExternalNames } from '../schemas/production-plan.mjs';
 
 export function withUnrealExecutors(base, unreal) {
   const registry = new Map(base);
@@ -15,5 +15,9 @@ export function withUnrealExecutors(base, unreal) {
   if (unreal.project.schemaVersion >= 6 && unreal.project.blender && unreal.assetRegistry) registry.set(blenderExternalName, { external: true,
     capabilities: [blenderExternalName], scopes: ['bible.read', 'evidence.write', 'blender.execute', 'unreal.read', 'unreal.execute', 'unreal.write'],
     artifactKinds: ['blender_review'], artifactCount: 1 });
+  if (unreal.project.schemaVersion >= 9 && unreal.assetRegistry) for (const executor of Object.values(runtimeExternalNames)) {
+    registry.set(executor, { external: true, capabilities: [executor], scopes: ['bible.read','evidence.write','unreal.read','unreal.execute',
+      ...(executor === runtimeExternalNames.create_runtime_route ? ['unreal.write'] : [])], artifactKinds: ['unreal_receipt'], artifactCount: 1 });
+  }
   return registry;
 }

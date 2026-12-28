@@ -4,6 +4,7 @@ import { edits, unrealId, unrealRevision } from './unreal-operation.mjs';
 import { assetBinding, assetVersion, registeredAssetId, meshPackage } from './asset-registry.mjs';
 import { blenderGeneration } from './blender-asset.mjs';
 import { layoutReference } from './world-layout.mjs';
+import { runtimeLinkReference } from './runtime-link.mjs';
 
 const label = z.string().trim().min(1).max(200);
 const text = z.string().trim().min(1).max(4000);
@@ -41,8 +42,11 @@ const blenderContract = z.strictObject({ schemaVersion: z.literal(3), unrealProj
   operation: z.strictObject({ kind: z.literal('prepare_blender_import'), assetId: registeredAssetId, version: assetVersion,
     expectedActiveVersion: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER), blender: blenderGeneration,
     materialPackage: meshPackage, materialDigest: z.string().regex(/^[a-f0-9]{64}$/), sourceDigest: z.string().regex(/^[a-f0-9]{64}$/) }) });
+const runtimeContract = z.strictObject({ schemaVersion: z.literal(4), unrealProjectId: unrealId, workspace: z.string().min(1).max(1024),
+  expectedEditorRevision: unrealRevision, levelIds: z.array(unrealId).min(1).max(3), assets: z.array(assetBinding).max(128), runtimeLink: runtimeLinkReference,
+  operation: z.discriminatedUnion('kind', [z.strictObject({ kind: z.literal('apply'), changes: edits.length(1) }), z.strictObject({ kind: z.literal('inspect_runtime') })]) });
 
-export const externalContract = z.discriminatedUnion('schemaVersion', [legacyContract, assetContract, blenderContract]).superRefine((contract, context) => {
+export const externalContract = z.discriminatedUnion('schemaVersion', [legacyContract, assetContract, blenderContract, runtimeContract]).superRefine((contract, context) => {
   const levels = new Set(contract.levelIds);
   if (levels.size !== contract.levelIds.length || (['inspect_assets', 'prepare_blender_import'].includes(contract.operation.kind) ? levels.size !== 0 : levels.size === 0) || (contract.operation.kind === 'apply' &&
     (contract.operation.changes.some(change => !levels.has(change.levelId)) ||
@@ -63,6 +67,7 @@ export const externalContract = z.discriminatedUnion('schemaVersion', [legacyCon
       context.addIssue({ code: 'custom', message: 'Placement or upgrade requires exact registered version bindings' });
     }
   }
+  if (contract.operation.kind === 'apply' && contract.operation.changes.some(change => (change.kind === 'create_runtime_route') !== (contract.schemaVersion === 4))) context.addIssue({ code: 'custom', message: 'Runtime route assembly requires its exact approved runtime contract' });
 });
 export const externalNames = Object.freeze({
   create_level: 'unreal.create_level', place_cube: 'unreal.place_cube', set_transform: 'unreal.set_transform',
@@ -72,6 +77,7 @@ export const assetExternalNames = Object.freeze({ place_static_mesh: 'unreal.pla
   set_transform: 'unreal.set_asset_transform', inspect: 'unreal.inspect_asset_level', inspect_assets: 'unreal.inspect_registered_assets',
   upgrade_static_mesh: 'unreal.upgrade_static_mesh' });
 export const blenderExternalName = 'blender.prepare_import';
+export const runtimeExternalNames = Object.freeze({ create_runtime_route: 'unreal.create_runtime_route', inspect_runtime: 'unreal.inspect_runtime_link' });
 export const isExternalTask = task => Boolean(task.external);
 export const taskSchema = z.strictObject({ id: stableId, title: label, description: text,
   requirementIds: ids.min(1), dependsOnTaskIds: ids, executor: name, requiredCapabilities: names,
@@ -83,8 +89,8 @@ export const taskSchema = z.strictObject({ id: stableId, title: label, descripti
   qualityProfile: z.strictObject({ profileId: stableId, version: z.number().int().positive(), profileDigest: z.string().regex(/^[a-f0-9]{64}$/) }).optional(),
 }).superRefine((task, context) => {
   const external = task.external;
-  const names = [...Object.values(externalNames), ...Object.values(assetExternalNames), blenderExternalName];
-  const mapping = external?.schemaVersion === 2 ? assetExternalNames : externalNames;
+  const names = [...Object.values(externalNames), ...Object.values(assetExternalNames), ...Object.values(runtimeExternalNames), blenderExternalName];
+  const mapping = external?.schemaVersion === 4 ? runtimeExternalNames : external?.schemaVersion === 2 ? assetExternalNames : externalNames;
   const expected = external?.operation.kind === 'apply' ? mapping[external.operation.changes[0]?.kind]
     : external?.schemaVersion === 3 ? blenderExternalName : external ? mapping[external.operation.kind] : null;
   if (external ? task.executor !== expected || (external.operation.kind === 'apply' &&
@@ -92,7 +98,7 @@ export const taskSchema = z.strictObject({ id: stableId, title: label, descripti
     : names.includes(task.executor) || task.timeoutMs > 60_000) {
     context.addIssue({ code: 'custom', message: 'Executor requires its matching typed external contract and timeout' });
   }
-  if (external?.schemaVersion === 2 && external.assets.some(asset => !task.bibleInputs.entityIds.includes(asset.assetId))) {
+  if ([2,4].includes(external?.schemaVersion) && external.assets.some(asset => !task.bibleInputs.entityIds.includes(asset.assetId))) {
     context.addIssue({ code: 'custom', message: 'Every registered asset must be a declared Bible input' });
   }
   if (external?.schemaVersion === 3 && !task.bibleInputs.entityIds.includes(external.operation.assetId)) {

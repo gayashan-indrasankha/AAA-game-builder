@@ -72,7 +72,9 @@ See [initial Phase 1 core](phase1-core.md), [production planning](phase1-product
 
 - [x] Establish an owner-reviewed versioned canonical world layout, stable location-to-level bindings, spatial connection contracts and scoped real level realization/measurement. Actual source acceptance passed, including quality gate, correction, interruption, rollback and scoped preservation. See [world layout architecture and acceptance tests](phase2-world-layout.md).
 - [x] Certify reproducible v0.1.8 development packages after actual native Codex and Claude installation, discovery, current layout measurement, authorization and reinstall persistence.
-- [ ] After the layout gate, verify a genuine runtime level-link mechanism, collision/navigation and playable connected route. Expand supported asset geometry and material/collision contracts with explicit provenance and real acceptance tests. Keep character and audiovisual work in their subsequent phases.
+- [x] Verify content-only persistent route feasibility and baseline plan-bound actual bidirectional runtime traversal, navigation and collision measurement. See [runtime link evidence](phase2-runtime-links.md).
+- [ ] Complete obstruction, scoped correction, rollback, runtime interruption/recovery and native v0.1.9 lifecycle acceptance.
+- [ ] Expand supported asset geometry and material/collision contracts and incremental existing-map realization with explicit provenance and real acceptance tests. Keep character and audiovisual work in their subsequent phases.
 
 ## Progress discipline
 

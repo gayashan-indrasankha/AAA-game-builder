@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { UUID } from './identity.mjs';
 import { meshReport, importGeometryReport, objectReference, assetVersion } from './asset-registry.mjs';
+import { runtimeSpecSchema, runtimeVector } from './runtime-link.mjs';
 
 export const unrealId = z.string().regex(UUID);
 export const unrealRevision = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
@@ -20,6 +21,7 @@ export const edit = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('upgrade_static_mesh'), levelId: unrealId, actorId: unrealId,
     assetId: unrealId, fromAssetVersion: assetVersion, assetVersion: assetVersion.min(2) }),
   z.strictObject({ kind: z.literal('set_transform'), levelId: unrealId, actorId: unrealId, transform }),
+  z.strictObject({ kind: z.literal('create_runtime_route'), levelId: unrealId, spec: runtimeSpecSchema }),
 ]);
 export const edits = z.array(edit).min(1).max(8);
 export const applyRequest = z.strictObject({
@@ -31,6 +33,9 @@ export const rollbackRequest = z.strictObject({
 export const levelPath = id => '/Game/AAABuilder/L_' + unrealId.parse(id).replaceAll('-', '');
 export const levelFile = id => 'Content' + levelPath(id).slice(5) + '.umap';
 const actorFields = { actorId: unrealId, engineGuid: z.string().regex(/^[0-9a-f]{32}$/), transform };
+const routeGuid = z.string().regex(/^[0-9a-f]{32}$/);
+export const runtimeRouteReport = z.strictObject({ spec: runtimeSpecSchema, streams: z.array(z.strictObject({ levelId: unrealId, origin: runtimeVector, kind: z.literal('always_loaded') })).length(2),
+  characterGuid: routeGuid, navGuid: routeGuid, playerStartGuid: routeGuid });
 const actor = z.union([
   z.strictObject({ ...actorFields, mesh: z.literal('/Engine/BasicShapes/Cube.Cube') }),
   z.strictObject({ ...actorFields, mesh: objectReference, assetId: unrealId, assetVersion: z.number().int().positive(),
@@ -38,6 +43,7 @@ const actor = z.union([
 ]);
 export const levelReport = z.strictObject({ levelId: unrealId, package: z.string(),
   actors: z.array(actor).max(1024), totalActors: z.number().int().nonnegative(),
+  runtimeRoute: runtimeRouteReport.optional(),
   actorBounds: z.array(z.strictObject({ actorId: unrealId, min: z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]),
     max: z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]) })).max(1024).optional() });
 export const assetReport = z.strictObject({ package: z.string().startsWith('/Game/'), class: z.string() });

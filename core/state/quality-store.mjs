@@ -33,7 +33,8 @@ export class QualityStore {
     return { schemaVersion: 1, validators: [{ id: 'unreal.verified-inspection', version: 1,
       asset: ['mesh.bounds', 'mesh.vertices', 'mesh.triangles', 'mesh.lods', 'mesh.object', 'mesh.materials', 'asset.integrity'],
       level: ['level.actor_count', 'level.integrity', 'actor.position', 'actor.rotation', 'actor.scale', 'actor.identity', 'actor.asset',
-        ...(this.unreal.project.schemaVersion >= 8 ? ['level.identity', 'actor.world_position', 'actor.in_extent', 'actor.geometry_extent', 'actor.cube'] : [])] }],
+        ...(this.unreal.project.schemaVersion >= 8 ? ['level.identity', 'actor.world_position', 'actor.in_extent', 'actor.geometry_extent', 'actor.cube'] : [])] },
+      ...(this.unreal.project.schemaVersion >= 9 ? [{ id: 'unreal.native-pie-runtime-link', version: 1, runtime: ['runtime.world','runtime.controller','runtime.streams','runtime.actors','runtime.endpoints','runtime.agent','runtime.walkable_surfaces','runtime.capsule_clearance','runtime.forward.navigation','runtime.forward.traversal','runtime.forward.arrival','runtime.reverse.navigation','runtime.reverse.traversal','runtime.reverse.arrival'], evaluation: 'approved-runtime-link-production-job' }] : [])],
       humanReview: true, unsupported: true, correction: ['actor.position', 'actor.rotation', 'actor.scale'],
       canPersist: !this.memory.readOnly && this.memory.grant.allowJobs, canPropose: !this.memory.readOnly && this.memory.grant.allowProposals };
   }

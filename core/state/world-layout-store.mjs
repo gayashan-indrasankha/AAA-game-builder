@@ -23,7 +23,7 @@ function identities(layout) {
 
 export class WorldLayoutStore {
   constructor(memory, unreal, production = new ProductionStore(memory, { unreal })) {
-    if (!unreal || unreal.project.workspace !== memory.grant.workspace || unreal.project.schemaVersion !== 8 || schemaVersion(memory.db) !== 8 ||
+    if (!unreal || unreal.project.workspace !== memory.grant.workspace || unreal.project.schemaVersion < 8 || schemaVersion(memory.db) !== unreal.project.schemaVersion ||
       !hasWorldLayout(memory.db) || !unreal.assetRegistry) reject('WORLD_LAYOUT_UPGRADE_REQUIRED', 'Enable matching local world layout journals');
     this.memory = memory; this.unreal = unreal; this.production = production; this.db = memory.db;
   }

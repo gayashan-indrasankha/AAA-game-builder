@@ -41,6 +41,7 @@ The long-term goal is AAA-caliber game production, including consistent story an
 | [Structured quality validation](docs/phase1-quality.md) | Versioned thresholds, actual measurement, dependency gates and bounded approved correction |
 | [Capability matrix and Phase 1 audit](docs/capability-matrix.md) | Verified capabilities and remaining acceptance gates |
 | [Phase 2 world layout milestone](docs/phase2-world-layout.md) | Canonical spatial graph, managed level realization, measured spatial quality and acceptance evidence |
+| [Phase 2 runtime link milestone](docs/phase2-runtime-links.md) | Native PIE level linking, navigation and collision contracts, actual runtime evidence and remaining acceptance gates |
 | [Cross-agent handoff and complete setup](docs/agent-handoff.md) | Setup, diagnostic inventory, Git workflow and reusable resume prompt |
 | [Adaptive engineering agents](docs/multi-agent-architecture.md) | Development roles, native Codex configuration and validation |
 | [Routing policy](docs/model-routing-policy.md) | Task classification, escalation, model availability and fallback |

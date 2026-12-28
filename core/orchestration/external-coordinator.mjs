@@ -17,11 +17,15 @@ import { dependencyFile } from '../state/asset-registry.mjs';
 import { assertAcceptedBlenderReview, blenderPlanRequest, blenderReviewReceipt } from './blender-review.mjs';
 import { verifyQualityPlan, verifyQualityInspection, productionQualityRequest, finishQualityRun, readQualityProfile, readQualityRun } from '../state/quality-journal.mjs';
 import { qualityResult, blockedQualityResult, qualityScope } from '../validators/quality-evidence.mjs';
+import { verifyRuntimeTask, beginRuntimeRun, finishRuntimeRun, readRuntimeRun, runtimeRunRequest, runtimeResourceScope } from '../state/runtime-link-journal.mjs';
+import { measureRuntimeLink } from '../validators/runtime-measurements.mjs';
 
 const reject = (code, message) => { throw new MemoryError(code, message); };
 const json = JSON.stringify;
 const parse = JSON.parse;
 const isBlender = task => task.external?.schemaVersion === 3;
+const isRuntime = task => task.external?.schemaVersion === 4;
+const isRuntimeInspection = task => isRuntime(task) && task.external.operation.kind === 'inspect_runtime';
 const required = task => ['read', 'execute', ...(task.external.operation.kind === 'apply' || isBlender(task) ? ['write'] : [])];
 const resources = task => task.external.levelIds.map(levelFile).sort();
 const assetPins = task => task.external?.assets ?? [];
@@ -57,6 +61,7 @@ export class ExternalCoordinator {
           editor.assetRegistry.verifyBindings(editor.project.id, assetPins(task));
           editor.assetRegistry.verifyPlacementVersions(task.external.operation.changes);
         }
+        if (isRuntime(task)) verifyRuntimeTask(this.db, task, this.memory.current().revision, this.memory.grant.workspace, editor);
         if (isBlender(task)) {
           const { operation } = task.external;
           const initial = editor.assetRegistry?.row(operation.assetId), state = editor.state();
@@ -87,7 +92,8 @@ export class ExternalCoordinator {
     return Boolean(this.unreal?.project.schemaVersion >= 2 && task.external && task.external.workspace === this.memory.grant.workspace
       && task.external.workspace === this.unreal.project.workspace && task.external.unrealProjectId === this.unreal.project.id
       && (task.external.schemaVersion === 1 || (this.unreal.project.schemaVersion >= 3 && this.unreal.assetRegistry))
-      && (!isBlender(task) || (this.unreal.project.schemaVersion >= 6 && this.unreal.project.blender)));
+      && (!isBlender(task) || (this.unreal.project.schemaVersion >= 6 && this.unreal.project.blender))
+      && (!isRuntime(task) || this.unreal.project.schemaVersion === 9));
   }
   ancestors(job) {
     const byTask = new Map(jobsFor(this.db, job.plan_id, job.plan_revision).map(row => [row.task_id, row]));
@@ -122,6 +128,10 @@ export class ExternalCoordinator {
       qualityInventory ??= this.unreal.observe();
       this.verifyAcceptedQuality(item, tasks[index], qualityInventory);
     }
+    for (const [index, item] of lineage.entries()) if (isRuntime(tasks[index]) && item.status === 'succeeded') {
+      verifyRuntimeTask(this.db, tasks[index], this.memory.current().revision, this.memory.grant.workspace, this.unreal);
+      if (isRuntimeInspection(tasks[index])) { qualityInventory ??= this.unreal.observe(); this.verifyAcceptedRuntime(item, tasks[index], qualityInventory); }
+    }
   }
   verifyAcceptedBlender(job) {
     const artifact = this.db.prepare('SELECT * FROM production_artifacts WHERE job_id=?').get(job.id);
@@ -139,6 +149,14 @@ export class ExternalCoordinator {
     if (run.runDigest !== payload.qualityRunDigest || run.runId !== payload.qualityRunId || run.result?.report.outcome !== 'passed'
       || json(run.request) !== json(productionQualityRequest(task, binding)) || run.result.profileDigest !== record.profileDigest
       || json(run.result.inspection) !== link.receipt || json(qualityScope(record.profile.target, observed)) !== json(run.result.resources)) reject('QUALITY_EVIDENCE_CHANGED', 'Accepted quality evidence or scoped resources changed');
+  }
+  verifyAcceptedRuntime(job, task, observed) {
+    const artifact = this.db.prepare('SELECT * FROM production_artifacts WHERE job_id=?').get(job.id), link = artifact && externalAttempt(this.db, artifact.attempt_id), payload = artifact && parse(artifact.payload);
+    if (!link || link.status !== 'accepted' || link.job_id !== job.id || digest(payload) !== artifact.digest || payload.runtimeOutcome !== 'passed') reject('RUNTIME_EVIDENCE_CHANGED', 'Accepted runtime artifact unavailable');
+    const binding = parse(link.binding), run = readRuntimeRun(this.db, link.operation_id), record = verifyRuntimeTask(this.db, task, binding.bibleRevision, this.memory.grant.workspace);
+    if (run.runDigest !== payload.runtimeRunDigest || run.runId !== payload.runtimeRunId || run.result?.report.outcome !== 'passed' ||
+      json(run.request) !== json(runtimeRunRequest(binding)) || json(run.result.receipt) !== link.receipt ||
+      digest(task) !== binding.taskDigest || json(runtimeResourceScope(record.spec, observed, record.assets)) !== json(run.result.resources)) reject('RUNTIME_EVIDENCE_CHANGED', 'Runtime evidence or scoped resources changed');
   }
   verifyAcceptedAssetEvidence(job, task) {
     if (!assetPins(task).length || job.status !== 'succeeded') return;
@@ -206,6 +224,10 @@ export class ExternalCoordinator {
         if (task.qualityProfile && job.status === 'succeeded') {
           qualityInventory ??= this.unreal.observe();
           this.verifyAcceptedQuality(job, task, qualityInventory);
+        }
+        if (isRuntime(task)) {
+          verifyRuntimeTask(this.db, task, this.memory.current().revision, this.memory.grant.workspace, this.unreal);
+          if (isRuntimeInspection(task) && job.status === 'succeeded') { qualityInventory ??= this.unreal.observe(); this.verifyAcceptedRuntime(job, task, qualityInventory); }
         }
         // Activated versions govern new placements. Accepted historical actors
         // remain pinned to the exact versions already used in their maps.
@@ -307,6 +329,8 @@ export class ExternalCoordinator {
       const request = productionQualityRequest(task, binding);
       this.db.prepare('INSERT INTO quality_runs VALUES (?,?,\'running\',?,NULL,NULL,NULL,NULL)').run(request.runId, json(request), new Date().toISOString());
     }
+    if (isRuntime(task)) verifyRuntimeTask(this.db, task, binding.bibleRevision, this.memory.grant.workspace, this.unreal);
+    if (isRuntimeInspection(task)) beginRuntimeRun(this.db, runtimeRunRequest(binding));
     this.db.prepare('INSERT INTO production_external_attempts VALUES (?,?,?,?,?,NULL)')
       .run(attemptId, job.id, binding.operationId, json(binding), 'pending');
     return binding;
@@ -330,6 +354,7 @@ export class ExternalCoordinator {
     const version = this.store.active(job.plan_id, job.plan_revision);
     verifyQualityPlan(this.db, job.plan_id, version.proposal_id, version.document, version.bible_revision);
     verifyQualityInspection(this.db, task, binding.memoryProjectId, binding.bibleRevision);
+    if (isRuntime(task)) verifyRuntimeTask(this.db, task, binding.bibleRevision, this.memory.grant.workspace, verifyAssets ? this.unreal : null);
     if (version.bible_revision !== binding.bibleRevision || this.store.dependencies(job, task).some(dep => dep.status !== 'succeeded')
       || json(this.dependencyArtifacts(job, task)) !== json(binding.dependencyArtifacts)) {
       reject('DEPENDENCY_CHANGED', 'Approved dependency artifacts changed');
@@ -352,7 +377,7 @@ export class ExternalCoordinator {
         && !ancestors.has(head.producer_job) && !(correction?.sourceHead && json(correction.sourceHead) === json(head))) reject('DEPENDENCY_REQUIRED', 'Changing an accepted map requires its producer dependency or exact approved quality correction');
     }
   }
-  output(task, binding, receipt, inventory, quality = null) {
+  output(task, binding, receipt, inventory, quality = null, runtime = null) {
     const fingerprints = resources(task).map(name => ({ name, digest: inventory[name] }));
     if (fingerprints.some(item => typeof item.digest !== 'string')) reject('VALIDATION_FAILED', 'Expected managed map is missing');
     const payload = { bibleRevision: binding.bibleRevision, planRevision: binding.planRevision,
@@ -366,6 +391,7 @@ export class ExternalCoordinator {
       payload.assetDependencies = assetPins(task);
     }
     if (quality) Object.assign(payload, { qualityRunId: quality.runId, qualityRunDigest: quality.runDigest, qualityOutcome: quality.result.report.outcome });
+    if (runtime) Object.assign(payload, { runtimeRunId: runtime.runId, runtimeRunDigest: runtime.runDigest, runtimeOutcome: runtime.result.report.outcome });
     const checked = validateArtifacts(task, [{ id: task.expectedArtifacts[0].id, kind: isBlender(task) ? 'blender_review' : 'unreal_receipt', payload }]);
     if (!checked.passed) reject('VALIDATION_FAILED', 'Approved artifact criteria rejected the prospective editor result');
     return checked;
@@ -382,7 +408,7 @@ export class ExternalCoordinator {
       this.db.prepare('INSERT INTO production_artifacts VALUES (?,?,?,?,?,?,?)').run(job.id, artifact.id, artifact.kind,
         json(artifact.payload), artifact.digest, binding.attemptId, job.id);
       for (const resource of artifact.payload.resourceDigests) {
-        const conflict = task.external.operation.kind === 'inspect' ? 'DO NOTHING'
+        const conflict = task.external.operation.kind !== 'apply' ? 'DO NOTHING'
           : 'DO UPDATE SET digest=excluded.digest,producer_job=excluded.producer_job';
         this.db.prepare(`INSERT INTO production_resource_heads VALUES (?,?,?,?) ON CONFLICT(unreal_id,resource) ${conflict}`)
           .run(task.external.unrealProjectId, resource.name, resource.digest, job.id);
@@ -402,6 +428,20 @@ export class ExternalCoordinator {
   }
   acceptInspection(job, task, binding, receipt, inventory) {
     this.assertFence(job, task, binding); this.validateHeads(job, task, inventory);
+    if (isRuntimeInspection(task)) {
+      const record = verifyRuntimeTask(this.db, task, binding.bibleRevision, this.memory.grant.workspace, this.unreal), request = runtimeRunRequest(binding);
+      const measured = finishRuntimeRun(this.db, request, { link: request.link, bibleRevision: request.bibleRevision, editorRevision: request.editorRevision,
+        receipt, resources: runtimeResourceScope(record.spec, inventory, record.assets), report: measureRuntimeLink(record, receipt.runtime) });
+      let checked, error;
+      if (measured.result.report.outcome !== 'passed') error = 'RUNTIME_QUALITY_GATE_UNRESOLVED';
+      else try { checked = this.output(task, binding, receipt, inventory, null, measured); } catch (failure) { error = failure.code ?? 'VALIDATION_FAILED'; }
+      if (!error) return this.accept(job, task, binding, checked, receipt);
+      transition(this.db, this.store.requireJob(job.id), 'failed', error);
+      this.db.prepare("UPDATE production_external_attempts SET status='failed',receipt=? WHERE attempt_id=?").run(json(receipt), binding.attemptId);
+      finishAttempt(this.db, this.store.requireJob(job.id), 'failed', error, { runtimeRunId: measured.runId, runtimeRunDigest: measured.runDigest, runtimeOutcome: measured.result.report.outcome });
+      this.store.refresh(job.plan_id, job.plan_revision);
+      return;
+    }
     if (!task.qualityProfile) return this.accept(job, task, binding, this.output(task, binding, receipt, inventory), receipt);
     const record = verifyQualityInspection(this.db, task, binding.memoryProjectId, binding.bibleRevision), request = productionQualityRequest(task, binding);
     const quality = finishQualityRun(this.db, request, qualityResult(this.unreal.assetRegistry, request, record, receipt, inventory, { production: request.production }));
@@ -444,7 +484,10 @@ export class ExternalCoordinator {
           spatial: Boolean(task.qualityProfile && verifyQualityInspection(this.db, task, binding.memoryProjectId, binding.bibleRevision).profile.criteria.some(item => item.metric === 'actor.geometry_extent')),
           beforeStart: () => { this.assertFence(job, task, binding); this.validateHeads(job, task, this.unreal.observe()); },
           accept: (receipt, inventory) => this.memory.transaction(() => this.acceptInspection(job, task, binding, receipt, inventory)) };
-        if (task.external.operation.kind === 'inspect_assets') {
+        if (isRuntimeInspection(task)) {
+          const record = verifyRuntimeTask(this.db, task, binding.bibleRevision, this.memory.grant.workspace, this.unreal);
+          await this.unreal.inspectRuntime(task.external.unrealProjectId, record.spec, options);
+        } else if (task.external.operation.kind === 'inspect_assets') {
           await this.unreal.assetRegistry.inspectProduction(task.external.unrealProjectId, assetPins(task), { ...options, quality: Boolean(task.qualityProfile) });
         } else await this.unreal.inspect(task.external.unrealProjectId, task.external.levelIds, options);
       } else {
@@ -600,6 +643,12 @@ export class ExternalCoordinator {
         if (task.qualityProfile) {
           const request = productionQualityRequest(task, binding), record = readQualityProfile(this.db, request.profileId, request.version);
           if (this.db.prepare('SELECT status FROM quality_runs WHERE id=?').get(request.runId)?.status === 'running') finishQualityRun(this.db, request, { ...blockedQualityResult(request, record, 'INTERRUPTED_RECONCILED'), production: request.production });
+        }
+        if (isRuntimeInspection(task)) {
+          const request = runtimeRunRequest(binding);
+          if (this.db.prepare('SELECT status FROM runtime_link_runs WHERE id=?').get(request.runId)?.status === 'running') finishRuntimeRun(this.db, request, {
+            link: request.link, bibleRevision: request.bibleRevision, editorRevision: request.editorRevision,
+            report: { validator: 'unreal.native-pie-runtime-link', validatorVersion: 1, outcome: 'blocked', reason: next === 'cancelled' ? 'CANCELLED_RECONCILED' : 'INTERRUPTED_OR_UNAVAILABLE', results: [] } });
         }
         finishAttempt(this.db, this.store.requireJob(jobId), next, 'EXTERNAL_ATTEMPT_NOT_COMMITTED');
         this.reconcileHeads(observed);

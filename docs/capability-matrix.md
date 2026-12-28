@@ -64,3 +64,13 @@ The full blueprint functional requirements span all phases. Their disposition at
 | Durability and scoped preservation | Source passed. Actual editor rollback, operation/job interruption, cancellation, retry, layout supersession and unaffected independent map/asset evidence. |
 | Native package acceptance | Passed for local v0.1.8. Actual Codex and Claude Code discovery, approved layout reads, pending proposal persistence, independent current spatial inspection, permission denial, legacy v0.1.7 memory compatibility and uninstall/reinstall continuity. v0.1.7 retained for recovery. |
 | Runtime travel, collision/navigation, incremental map realization | Subsequent gates. First verify a genuine linked playable route using the canonical layout and approved scoped resources. |
+
+## Phase 2 runtime link source checkpoint
+
+| Capability | Observed state |
+| --- | --- |
+| Native level linking and actual automated movement | Actual UE 5.9.0 PIE persistent route with two translated always-loaded levels. Real forward and reverse native Character movement passed within 14 cm of both targets; original source/asset identities retained. |
+| Runtime collision and navigation | Actual complete paths, floor hits, 34/88 cm capsule and clear-route measurement passed. Real controlled obstruction failed the runtime quality gate and blocked its dependent job. |
+| Runtime authorization and recovery | Schema-9 migration, old-runtime rejection, route approval and publication, actual launch timeout, idle reconciliation and successful exact-job retry passed. Remaining correction, rollback and full interruption/cancellation gates in progress. |
+| Native v0.1.9 package | Pending source gate and native install/reinstall acceptance. v0.1.8 remains verified. |
+| Standalone/package execution and human playtesting | Not run. Dynamic streaming, full gameplay and broader asset and incremental map realization remain subsequent work. |

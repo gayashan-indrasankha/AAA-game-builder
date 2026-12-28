@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { BridgeError } from './phase0-project.mjs';
 import { confined } from './confined-path.mjs';
 import { assertEditorIdle, runProductionEditor } from '../../bridges/unreal/production-editor.mjs';
-import { applyRequest, rollbackRequest, unrealId, levelFile, levelPath } from '../schemas/unreal-operation.mjs';
+import { applyRequest, rollbackRequest, unrealId, levelFile, levelPath, levelReport } from '../schemas/unreal-operation.mjs';
 import { bindingForAsset } from '../schemas/asset-registry.mjs';
 import { inventory, equalInventory, changedResources, copySnapshot, publishResource, fileDigest } from './unreal-inventory.mjs';
 import { productionSchema, enableExternalSchema, schemaVersion } from './production-journal.mjs';
@@ -14,10 +14,12 @@ import { blenderInstallation } from '../schemas/blender-asset.mjs';
 import { assertBlenderIdle, blenderInstallationFor } from '../../bridges/blender/geometry.mjs';
 import { qualitySchema, hasQuality } from './quality-journal.mjs';
 import { worldLayoutSchema } from './world-layout-journal.mjs';
+import { runtimeLinkSchema, hasRuntimeLinks } from './runtime-link-journal.mjs';
+import { prepareRuntimeRoute, playRuntimeRoute } from '../../bridges/unreal/runtime-link-editor.mjs';
 
 const reject = (code, message) => { throw new BridgeError(code, message); };
 const permissionsSchema = z.strictObject({ read: z.boolean(), write: z.boolean(), execute: z.boolean(), rollback: z.boolean() });
-const grantSchema = z.strictObject({ schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6), z.literal(7), z.literal(8)]), projectId: unrealId, workspace: z.string(),
+const grantSchema = z.strictObject({ schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6), z.literal(7), z.literal(8), z.literal(9)]), projectId: unrealId, workspace: z.string(),
   descriptor: z.string().regex(/^[A-Za-z0-9_ -]+\.uproject$/), descriptorHash: z.string().regex(/^[0-9a-f]{64}$/),
   unrealRoot: z.string(), generation: z.number().int().nonnegative(), permissions: permissionsSchema, blender: blenderInstallation.optional() })
   .refine(grant => grant.schemaVersion >= 7 || (grant.schemaVersion === 6) === Boolean(grant.blender), 'Blender grant requires schema 6 or later');
@@ -161,6 +163,10 @@ export function enableWorldLayout(grantFile, memory) {
   return enableAssetProtocol(grantFile, memory, 8);
 }
 
+export function enableRuntimeLinks(grantFile, memory) {
+  return enableAssetProtocol(grantFile, memory, 9);
+}
+
 function enableAssetProtocol(grantFile, memory, version, blender) {
   if (!memory || memory.readOnly) reject('UNAUTHORIZED', 'Version coordination requires both local writable owner grants');
   return upgradeUnrealProtocol(grantFile, version, project => {
@@ -172,8 +178,9 @@ function enableAssetProtocol(grantFile, memory, version, blender) {
       memory.authorize(memory.grant.projectId);
       memory.db.exec(productionSchema);
       const prior = schemaVersion(memory.db);
-      if (![1, 2, 3, 4, 5, 6, 7, 8].includes(prior)) reject('UNSUPPORTED_SCHEMA', 'Production journal version is not supported');
+      if (![1, 2, 3, 4, 5, 6, 7, 8, 9].includes(prior)) reject('UNSUPPORTED_SCHEMA', 'Production journal version is not supported');
       if (version === 8 && (prior < 7 || project.schemaVersion < 7)) reject('WORLD_LAYOUT_UPGRADE_REQUIRED', 'Enable quality coordination before world layout migration');
+      if (version === 9 && (prior < 8 || project.schemaVersion < 8)) reject('RUNTIME_LINK_UPGRADE_REQUIRED', 'Enable world layout coordination before runtime link migration');
       if (memory.db.prepare("SELECT 1 FROM sqlite_master WHERE name='production_external_attempts'").get()
         && memory.db.prepare("SELECT 1 FROM production_external_attempts WHERE status='pending'").get()) {
         reject('RECOVERY_REQUIRED', 'Reconcile pending production attempts before upgrading the grant');
@@ -181,7 +188,9 @@ function enableAssetProtocol(grantFile, memory, version, blender) {
       enableExternalSchema(memory.db, version);
       if (version === 7) memory.db.exec(qualitySchema);
       if (version === 8) memory.db.exec(worldLayoutSchema);
+      if (version === 9) memory.db.exec(runtimeLinkSchema);
       if (hasQuality(memory.db) && memory.db.prepare("SELECT 1 FROM quality_runs WHERE status='running'").get()) reject('RECOVERY_REQUIRED', 'Reconcile pending quality runs before upgrading the grant');
+      if (hasRuntimeLinks(memory.db) && memory.db.prepare("SELECT 1 FROM runtime_link_runs WHERE status='running'").get()) reject('RECOVERY_REQUIRED', 'Reconcile pending runtime runs before upgrading the grant');
       return project.schemaVersion < version || prior < version || Boolean(blender && !project.blender);
     });
     // Existing open memory-only sessions must also reauthorize after upgrade.
@@ -233,8 +242,14 @@ function expectedLevels(prior, changes, assets = []) {
       expected[change.levelId] = { levelId: change.levelId, package: levelPath(change.levelId), actors: [] };
       continue;
     }
+    if (change.kind === 'create_runtime_route') {
+      if (change.levelId !== change.spec.routeId || expected[change.levelId]) reject('RESOURCE_EXISTS', 'Runtime route map identity is unavailable');
+      expected[change.levelId] = { levelId: change.levelId, package: levelPath(change.levelId), actors: [], runtimeRoute: { spec: change.spec } };
+      continue;
+    }
     const level = expected[change.levelId];
     if (!level) reject('UNKNOWN_RESOURCE', 'Level is not builder managed');
+    if (level.runtimeRoute) reject('RUNTIME_ROUTE_IMMUTABLE', 'Runtime route maps require an explicit new approved link version');
     const found = level.actors.find(actor => actor.actorId === change.actorId);
     if (change.kind === 'place_cube' || change.kind === 'place_static_mesh') {
       if (Object.values(expected).some(report => report.actors.some(actor => actor.actorId === change.actorId))) {
@@ -267,6 +282,16 @@ function validateReports(expected, actual, ids) {
   const result = structuredClone(expected);
   for (const id of ids) {
     const target = expected[id], observed = actual.find(row => row.levelId === id);
+    if (target?.runtimeRoute) {
+      const report = levelReport.parse(observed), route = report.runtimeRoute, spec = target.runtimeRoute.spec;
+      const streams = [spec.source, spec.destination].map(endpoint => ({ levelId: endpoint.levelId, origin: endpoint.origin, kind: 'always_loaded' }));
+      const ordered = items => [...items].sort((a, b) => a.levelId.localeCompare(b.levelId));
+      if (!route || report.package !== levelPath(id) || report.actors.length || report.totalActors < 3 || marshal(route.spec) !== marshal(spec) ||
+        marshal(ordered(route.streams)) !== marshal(ordered(streams)) || new Set([route.characterGuid, route.navGuid, route.playerStartGuid]).size !== 3 ||
+        (target.runtimeRoute.characterGuid && (marshal(target.runtimeRoute) !== marshal(route) || target.totalActors !== report.totalActors))) reject('RUNTIME_LINK_INTEGRITY', 'Saved runtime route differs from the approved independent reopen');
+      result[id] = report;
+      continue;
+    }
     if (!observed || observed.package !== levelPath(id) || observed.actors.length !== target.actors.length
         || observed.totalActors !== (target.totalActors === undefined ? target.actors.length
           : target.totalActors + target.actors.filter(a => !a.engineGuid).length)) {
@@ -326,6 +351,16 @@ export class UnrealProject {
   }
   grantFence(callback) { return withGrantLock(this.project, callback); }
   assetScope(projectId, levels, changes = [], production = null) {
+    const route = changes.find(change => change.kind === 'create_runtime_route');
+    if (route) {
+      if (this.project.schemaVersion < 9 || production?.schemaVersion !== 4) reject('RUNTIME_LINK_APPROVAL_REQUIRED', 'Runtime route assembly requires the exact approved production contract');
+      const managed = parse(this.state().levels);
+      for (const endpoint of [route.spec.source, route.spec.destination]) {
+        const level = managed[endpoint.levelId];
+        if (!level || level.runtimeRoute) reject('RUNTIME_LINK_INTEGRITY', 'Runtime route sources must be managed location maps');
+        levels = [...levels, level];
+      }
+    }
     if (changes.some(change => change.kind === 'upgrade_static_mesh') && (this.project.schemaVersion < 4 || !production?.assets)) {
       reject('ASSET_UPGRADE_APPROVAL_REQUIRED', 'Actor version upgrade requires an approved version-aware production task');
     }
@@ -399,6 +434,7 @@ export class UnrealProject {
       if (expectedRevision !== undefined && state.revision !== expectedRevision) reject('STALE_REVISION', 'Project revision changed');
       const prior = parse(state.levels);
       if (levelIds.some(id => !prior[id])) reject('UNKNOWN_RESOURCE', 'Level is not builder managed');
+      if (levelIds.some(id => prior[id].runtimeRoute)) reject('RUNTIME_ROUTE_INSPECTION_REQUIRED', 'Use an approved runtime-link validation job for route maps');
       const records = this.assetScope(projectId, levelIds.map(id => prior[id]), [], accept ? binding?.external ?? {} : null);
       const id = operationId ?? randomUUID(), directory = this.directory(id);
       mkdirSync(directory);
@@ -441,6 +477,8 @@ export class UnrealProject {
     const request = applyRequest.parse(raw);
     const recorded = binding ? { ...request, productionBinding: binding } : request;
     this.authorize(request.projectId, 'read', 'write', 'execute');
+    const route = request.changes.find(change => change.kind === 'create_runtime_route');
+    if (route && (this.project.schemaVersion !== 9 || binding?.external.schemaVersion !== 4 || !coordinate || request.changes.length !== 1)) reject('RUNTIME_LINK_APPROVAL_REQUIRED', 'Only a coordinated exact owner-approved route job may create a runtime map');
     return this.locked(async () => {
       beforeStart?.();
       const replay = this.replay(request.operationId, recorded);
@@ -451,7 +489,7 @@ export class UnrealProject {
       const ids = [...new Set(request.changes.map(change => change.levelId))].sort();
       const records = this.assetScope(request.projectId, ids.map(id => prior[id]).filter(Boolean), request.changes, binding?.external ?? null);
       const expected = expectedLevels(prior, request.changes, records);
-      for (const change of request.changes) if (change.kind === 'create_level' && before[levelFile(change.levelId)]) {
+      for (const change of request.changes) if (['create_level','create_runtime_route'].includes(change.kind) && before[levelFile(change.levelId)]) {
         reject('RESOURCE_EXISTS', 'Unmanaged package already occupies the target');
       }
       const allowed = ids.map(levelFile);
@@ -476,7 +514,15 @@ export class UnrealProject {
         const backup = join(directory, 'before'); mkdirSync(backup);
         copySnapshot(this.project.workspace, backup, Object.fromEntries(allowed.filter(name => before[name]).map(name => [name, before[name]])));
         const stage = await this.stage(state, directory);
-        const report = await this.invoke(stage, directory, 'apply', { operation_id: request.operationId, action: 'apply',
+        const runtimeWorker = async (label, inspect) => {
+          const result = await prepareRuntimeRoute(this.project, join(stage, this.project.descriptor), join(directory, label), route.spec, request.operationId,
+            { signal: controller.signal, timeoutMs: this.timeoutMs, inspect, onProcess: pid => {
+              this.db.prepare('UPDATE operations SET pid=? WHERE id=?').run(pid, request.operationId);
+              this.db.prepare('UPDATE operation_leases SET pid=?,expires_at=? WHERE operation_id=? AND owner_id=?').run(pid, Date.now() + this.timeoutMs + 60_000, request.operationId, this.ownerId);
+            } });
+          return { engine_version: result.engine_version, levels: [levelReport.parse(result.route)] };
+        };
+        const report = route ? await runtimeWorker('apply', false) : await this.invoke(stage, directory, 'apply', { operation_id: request.operationId, action: 'apply',
           changes: request.changes, level_ids: [], ...this.assetWorkerFields(records) }, controller.signal, true);
         const candidate = inventory(stage, this.project.descriptor);
         const delta = changedResources(before, candidate);
@@ -484,7 +530,7 @@ export class UnrealProject {
           throw new Error('Editor modified resources outside the approved package set');
         }
         const first = validateReports(expected, report.levels, ids);
-        const reopened = await this.invoke(stage, directory, 'reopen', { operation_id: request.operationId, action: 'inspect',
+        const reopened = route ? await runtimeWorker('reopen', true) : await this.invoke(stage, directory, 'reopen', { operation_id: request.operationId, action: 'inspect',
           changes: [], level_ids: ids, ...this.assetWorkerFields(records) }, controller.signal, true);
         const verified = validateReports(first, reopened.levels, ids);
         if (!equalInventory(candidate, inventory(stage, this.project.descriptor))) throw new Error('Candidate changed on reopening');
@@ -502,6 +548,35 @@ export class UnrealProject {
         });
       } catch (error) { this.fail(request.operationId, before); throw error instanceof BridgeError ? error : new BridgeError('OPERATION_FAILED', 'Staged editor operation failed; inspect durable evidence'); }
       finally { signal?.removeEventListener('abort', abort); this.active.delete(request.operationId); }
+    });
+  }
+  async inspectRuntime(projectId, spec, { signal, accept, expectedRevision, beforeStart, operationId, binding } = {}) {
+    this.authorize(projectId, 'read', 'execute');
+    if (this.project.schemaVersion !== 9 || binding?.external.schemaVersion !== 4 || binding.external.operation.kind !== 'inspect_runtime' || !accept) reject('RUNTIME_LINK_APPROVAL_REQUIRED', 'Only a coordinated approved runtime validation job may launch PIE');
+    return this.locked(async () => {
+      beforeStart?.();
+      const state = this.ready(), prior = parse(state.levels), before = parse(state.inventory), route = prior[spec.routeId];
+      if (expectedRevision !== state.revision) reject('STALE_REVISION', 'Runtime validation targets a stale editor revision');
+      if (!route?.runtimeRoute || marshal(route.runtimeRoute.spec) !== marshal(spec) || !prior[spec.source.levelId] || !prior[spec.destination.levelId]) reject('RUNTIME_LINK_NOT_REALIZED', 'Exact approved route map is unavailable');
+      const records = this.assetScope(projectId, [prior[spec.source.levelId], prior[spec.destination.levelId]], [], binding.external);
+      const directory = this.directory(operationId); mkdirSync(directory);
+      const stage = await this.stage(state, directory);
+      const response = await playRuntimeRoute(this.project, join(stage, this.project.descriptor), join(directory, 'play'), spec, operationId,
+        { signal, timeoutMs: this.timeoutMs });
+      const after = inventory(stage, this.project.descriptor), changes = changedResources(before, after);
+      // A full editor can create its built-in DefaultInput.ini in a private
+      // stage when absent. Record that hash; never publish it or accept changes
+      // to an existing configuration, source map, asset or route package.
+      if (changes.some(name => name !== 'Config/DefaultInput.ini' || before[name] !== undefined || after[name] === undefined) || !equalInventory(before, this.observe())) reject('EXTERNAL_CHANGE', 'Runtime inspection altered staged or live authorized project resources');
+      const receipt = { projectId, operationId, revision: state.revision, engineVersion: response.engine_version, runtime: response.runtime,
+        ...(changes.length ? { generatedConfig: { name: changes[0], digest: after[changes[0]] } } : {}), ...(records.length ? { registeredAssets: records.map(bindingForAsset) } : {}) };
+      return this.grantFence(() => {
+        signal?.throwIfAborted(); this.authorize(projectId, 'read', 'execute');
+        assertEditorIdle();
+        if (!equalInventory(before, this.observe())) reject('EXTERNAL_CHANGE', 'Live project changed before runtime acceptance');
+        this.assetScope(projectId, [prior[spec.source.levelId], prior[spec.destination.levelId]], [], binding.external);
+        return accept(receipt, before);
+      });
     });
   }
   replay(id, request) {
